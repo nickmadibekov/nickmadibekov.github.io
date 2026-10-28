@@ -380,7 +380,7 @@
 
   class Raccoon {
     constructor(saved) {
-      this.scale = saved ? saved.scale : rand(0.62, 1.32);
+      this.scale = saved ? clamp(saved.scale, 0.55, 1.05) : rand(0.55, 1.05);
       this.pixelScale = (BASE_HEIGHT_PX * this.scale) / BBOXES.idle.height;
       const spawnSpacing = 85;
       this.x = rand(40, W - 40);
@@ -824,13 +824,20 @@
     cursorEl.classList.toggle('hidden', !mouseInWindow || overCard);
   }
 
+  // Touch screens have no pointer to turn into a cookie: tap a raccoon instead.
+  const touchOnly = !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  let lastTouch = -1e9;
+  if (touchOnly) cursorEl.style.display = 'none';
+
   function onPointerMove(e) {
+    // browsers fake a mouse move after every tap; ignore it
+    if (touchOnly || performance.now() - lastTouch < 800) return;
     mouseX = e.clientX;
     mouseY = e.clientY;
     hasMouse = true;
     mouseInWindow = true; // a mousemove means the pointer is in the window, even if it was already there on page load (mouseenter never fires in that case)
     cursorEl.style.transform = `translate(${mouseX}px, ${mouseY}px)`;
-    updateCursorVisibility(!!(cardEl && cardEl.contains(e.target)));
+    updateCursorVisibility(!!((cardEl && cardEl.contains(e.target)) || (e.target.closest && e.target.closest('.toast'))));
   }
 
   document.addEventListener('mousemove', onPointerMove);
@@ -846,6 +853,53 @@
   function pulseCursor() {
     cursorEl.classList.add('pulse');
     setTimeout(() => cursorEl.classList.remove('pulse'), 220);
+  }
+
+  // Tap a raccoon to feed it (touch and pen; a mouse feeds by hovering the cookie).
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    lastTouch = performance.now();
+    if (e.target.closest && e.target.closest('.card, .toast, a, button')) return;
+    // fingers are fat: accept a slightly generous area around each raccoon
+    const hit = raccoons.find((r) => r.state !== 'eating' && (r.hitTest(e.clientX, e.clientY) || r.hitTest(e.clientX, e.clientY - 18 * r.scale)));
+    if (hit) {
+      hit.startEating();
+      dismissHint();
+    }
+  });
+
+  // A small "you can feed the raccoons" notification that fades away by itself.
+  const HINT_KEY = 'nick-feed-hint-seen';
+  let hintEl = null;
+  let hintTimer = null;
+
+  function dismissHint() {
+    if (!hintEl) return;
+    clearTimeout(hintTimer);
+    hintEl.classList.remove('in');
+    const el = hintEl;
+    hintEl = null;
+    setTimeout(() => el.remove(), 400);
+  }
+
+  function showHint() {
+    try {
+      if (sessionStorage.getItem(HINT_KEY)) return;
+      sessionStorage.setItem(HINT_KEY, '1');
+    } catch (err) {
+      // storage unavailable: it just shows once per page load
+    }
+    hintEl = document.createElement('div');
+    hintEl.className = 'toast';
+    hintEl.setAttribute('role', 'status');
+    hintEl.innerHTML =
+      '<button class="toast-x" type="button" aria-label="close">×</button>' +
+      '<p>' + (touchOnly ? 'psst, tap a raccoon to feed it a cookie.' : 'psst, that cookie is for the raccoons: move it over one to feed it.') + '</p>' +
+      '<p class="toast-fine">just on this website, please! real raccoons shouldn\'t eat human food: urban raccoons that did were heavier and had higher blood sugar.</p>';
+    hintEl.querySelector('.toast-x').addEventListener('click', dismissHint);
+    document.body.appendChild(hintEl);
+    requestAnimationFrame(() => requestAnimationFrame(() => hintEl && hintEl.classList.add('in')));
+    hintTimer = setTimeout(dismissHint, 14000);
   }
 
   // --- main loop -----------------------------------------------------
@@ -875,7 +929,10 @@
         fedSomeone = true;
       }
     }
-    if (fedSomeone) pulseCursor();
+    if (fedSomeone) {
+      pulseCursor();
+      dismissHint();
+    }
 
     // Bushes sit behind everything; grass and flowers are interleaved with the
     // raccoons by baseline so a raccoon can stand behind a tuft in front of it.
@@ -971,8 +1028,42 @@
     refreshForCard();
   }
 
+  // Hover photos (the "kitten" / "big boy" words): keep the popup inside the
+  // card and on screen. Hover and keyboard focus open it with CSS; a tap
+  // toggles it so touch screens work too.
+  function placePeek(peek) {
+    const photo = peek.querySelector('.peek-photo');
+    if (!photo || !cardEl) return;
+    peek.classList.remove('below');
+    peek.style.setProperty('--dx', '0px');
+    const card = cardEl.getBoundingClientRect();
+    // measure the word, not the popup: the hidden popup is tilted and scaled
+    const w = peek.getBoundingClientRect();
+    const half = photo.offsetWidth / 2;
+    const center = w.left + w.width / 2;
+    const min = card.left + 10 + half;
+    const max = card.right - 10 - half;
+    const dx = Math.max(min, Math.min(max, center)) - center;
+    peek.style.setProperty('--dx', dx + 'px');
+    if (w.top - photo.offsetHeight - 16 < 8) peek.classList.add('below');
+  }
+  document.addEventListener('mouseover', (e) => {
+    const p = e.target.closest && e.target.closest('.peek');
+    if (p) placePeek(p);
+  });
+  document.addEventListener('focusin', (e) => {
+    const p = e.target.closest && e.target.closest('.peek');
+    if (p) placePeek(p);
+  });
+
   // Tapping the little (i) shows its note (hovering does too, but touch screens can't hover).
   document.addEventListener('click', (e) => {
+    const peek = e.target.closest && e.target.closest('.peek');
+    for (const p of document.querySelectorAll('.peek.show')) if (p !== peek) p.classList.remove('show');
+    if (peek) {
+      placePeek(peek);
+      peek.classList.toggle('show');
+    }
     const tip = e.target.closest && e.target.closest('.tip');
     for (const t of document.querySelectorAll('.tip.show')) if (t !== tip) t.classList.remove('show');
     if (!tip) return;
@@ -1049,6 +1140,7 @@
       initRaccoons(saved && saved.raccoons);
       balanceSides();
       requestAnimationFrame(frame);
+      setTimeout(showHint, 1800);
     })
     .catch((err) => {
       console.error('raccoons.js: failed to load sprite assets — check that the assets/ folder is next to this page.', err);
