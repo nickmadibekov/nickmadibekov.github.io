@@ -37,6 +37,16 @@ body {
   cursor: auto;
 }
 
+/* No room for raccoons (phones, narrow windows): no meadow, normal cursor. */
+.no-meadow, .no-meadow body {
+  cursor: auto;
+}
+
+.no-meadow #raccoon-canvas,
+.no-meadow .cursor-cookie {
+  display: none;
+}
+
 .card a {
   cursor: pointer;
 }

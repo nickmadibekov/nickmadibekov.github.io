@@ -42,6 +42,15 @@
     }
   }
 
+  // Is there anywhere a raccoon could stand without being behind the card?
+  // On phones and upright tablets the card fills the width, so there isn't.
+  function roomForRaccoons() {
+    if (!cardEl) return true;
+    if (Math.max(cardBox.left, W - cardBox.right) >= 90) return true;
+    if (cardBox.top < -1e3) return false; // tall card: the whole column is taken
+    return Math.max(cardBox.top, H - cardBox.bottom) >= 110;
+  }
+
   // A raccoon is anchored at its feet and draws about 112*scale tall and
   // 124*scale wide, so a spot is "behind the card" whenever that sprite box
   // touches the card, not only when the feet point is inside it.
@@ -1123,6 +1132,12 @@
   });
 
   resize();
+  // Raccoons that could only ever stand behind the card are not worth
+  // downloading, and the feeding hint would point at nothing.
+  if (!roomForRaccoons()) {
+    document.documentElement.classList.add('no-meadow');
+    return;
+  }
   Promise.all([loadAssets(), loadScenery()])
     .then(([{ assets, bboxes }]) => {
       ASSETS = assets;
