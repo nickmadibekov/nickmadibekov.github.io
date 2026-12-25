@@ -112,6 +112,7 @@
     heart1: 'assets/heart-1.png',
     heart2: 'assets/heart-2.png',
     heart3: 'assets/heart-3.png',
+    hat: 'assets/takiya.png',
   };
 
   // Where the cookie sits in the eating frames (source-pixel space, same
@@ -140,6 +141,21 @@
     heart1: { minX: 56, minY: 29, maxX: 214, maxY: 205 },
     heart2: { minX: 91, minY: 76, maxX: 171, maxY: 166 },
     heart3: { minX: 72, minY: 41, maxX: 197, maxY: 213 },
+    hat: { minX: 0, minY: 0, maxX: 300, maxY: 171 },
+  };
+
+  // Where the hat sits in each frame: the middle of its bottom edge (source
+  // pixels) and its tilt.
+  const HAT_WIDTH = 150;
+  const HAT_ANCHOR = {
+    idle: { x: 326, y: 104, rot: -0.05 },
+    crouch: { x: 326, y: 170, rot: -0.02 },
+    air: { x: 320, y: 95, rot: -0.05 },
+    land: { x: 334, y: 170, rot: -0.02 },
+    eat1: { x: 317, y: 102, rot: -0.05 },
+    eat2: { x: 317, y: 102, rot: -0.05 },
+    eat3: { x: 317, y: 102, rot: -0.05 },
+    eat4: { x: 317, y: 102, rot: -0.05 },
   };
 
   function bboxFromData(d) {
@@ -388,9 +404,67 @@
   const EAT_BITES = 4;
   const EAT_DURATION = EAT_CYCLE_MS * EAT_BITES; // 1200ms total
 
+  // --- the visitor's friend ---------------------------------------------
+
+  // The first raccoon someone feeds becomes their friend: it gets a name and
+  // a takiya, and says hello when they come back another day. All of that
+  // lives in their own browser and is never sent anywhere.
+  const FRIEND_KEY = 'nick-raccoon-friend';
+  const FRIEND_NAMES = [
+    'Biscuit', 'Waffle', 'Mochi', 'Pickle', 'Noodle', 'Peanut', 'Dumpling', 'Pretzel', 'Maple', 'Crumpet',
+    'Toast', 'Bean', 'Nugget', 'Olive', 'Pudding', 'Radish', 'Tater', 'Churro', 'Clementine', 'Alma',
+  ];
+  const NEW_VISIT_MS = 30 * 60 * 1000; // away this long and it counts as coming back
+  let friend = loadFriend();
+  let greetingDue = !!friend && Date.now() - friend.seen > NEW_VISIT_MS;
+
+  function loadFriend() {
+    try {
+      const f = JSON.parse(localStorage.getItem(FRIEND_KEY));
+      if (!f || !FRIEND_NAMES.includes(f.name)) return null;
+      return { name: f.name, scale: clamp(Number(f.scale) || 0.8, 0.55, 1.05), cookies: Number(f.cookies) || 0, seen: Number(f.seen) || 0 };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function saveFriend() {
+    if (!friend) return;
+    // A greeting still waiting (the raccoons are hidden) must survive a reload.
+    if (!greetingDue) friend.seen = Date.now();
+    try {
+      localStorage.setItem(FRIEND_KEY, JSON.stringify(friend));
+    } catch (err) {
+      // storage unavailable: friends for this page only
+    }
+  }
+
+  function befriend(r) {
+    friend = { name: FRIEND_NAMES[Math.floor(Math.random() * FRIEND_NAMES.length)], scale: r.scale, cookies: 1, seen: 0 };
+    saveFriend();
+    r.isFriend = true;
+    r.hatPop = 0;
+    r.say(`i'm ${friend.name}!`, 4);
+  }
+
+  function greet() {
+    if (!greetingDue || raccoonsHidden) return;
+    const r = raccoons.find((it) => it.isFriend);
+    if (!r) return;
+    greetingDue = false;
+    saveFriend();
+    r.comeCloser();
+    r.say("you're back!", 4);
+    r.heartSpawnQueue = [0.1, 0.35, 0.6, 0.9];
+  }
+
   class Raccoon {
-    constructor(saved) {
-      this.scale = saved ? clamp(saved.scale, 0.55, 1.05) : rand(0.55, 1.05);
+    constructor(saved, scale) {
+      this.scale = saved ? clamp(saved.scale, 0.55, 1.05) : scale || rand(0.55, 1.05);
+      this.isFriend = false;
+      this.hatPop = 1; // 0 to 1 while the hat pops on
+      this.bubble = null; // { text, age, duration }
+      this.approaching = false; // hopping over to say hello
       this.pixelScale = (BASE_HEIGHT_PX * this.scale) / BBOXES.idle.height;
       const spawnSpacing = 85;
       this.x = rand(40, W - 40);
@@ -489,6 +563,21 @@
       this.ty = this.y;
     }
 
+    // Walk over to the edge of the card, staying on the side it is on.
+    comeCloser() {
+      const gap = 62 * this.scale + 8;
+      const nx = this.x < cardBox.left ? cardBox.left - gap : this.x > cardBox.right ? cardBox.right + gap : this.x;
+      if (nx < 30 * this.scale || nx > W - 30 * this.scale || pathHitsCard(this.x, this.y, nx, this.y, this.scale)) return;
+      this.tx = nx;
+      this.ty = this.y;
+      this.restTimer = Math.min(this.restTimer, 0.2);
+      this.approaching = Math.abs(nx - this.x) > 20;
+    }
+
+    say(text, duration) {
+      this.bubble = { text, age: 0, duration };
+    }
+
     // If the card moved onto this raccoon (window resized, fonts loaded),
     // slide it to the nearest free spot beside, above or below the card.
     evict() {
@@ -515,6 +604,11 @@
     }
 
     startEating() {
+      if (this.isFriend) {
+        friend.cookies++;
+        saveFriend();
+        if (!this.bubble) this.say(friend.name, 2); // don't talk over an introduction
+      }
       this.state = 'eating';
       this.eatTimer = 0;
       this.eatDuration = EAT_DURATION;
@@ -581,6 +675,11 @@
 
     update(dt) {
       this.bobPhase += dt * 3.2;
+      this.hatPop = Math.min(1, this.hatPop + dt * 2.8);
+      if (this.bubble) {
+        this.bubble.age += dt;
+        if (this.bubble.age >= this.bubble.duration) this.bubble = null;
+      }
 
       // Crumb physics (falling, fading, rotating) always run, regardless of
       // state — otherwise a crumb still mid-fall when eating ends freezes in
@@ -647,6 +746,7 @@
         }
 
         if (progress >= 1) {
+          if (!friend) befriend(this);
           this.state = 'wander';
           this.hopPhase = 'resting';
           this.restTimer = rand(0.2, 1.2);
@@ -658,6 +758,7 @@
       // wander / hop state machine
       switch (this.hopPhase) {
         case 'resting':
+          if (this.bubble && !this.approaching) break; // stand still while talking
           this.restTimer -= dt;
           if (this.restTimer <= 0) this.startHop();
           break;
@@ -691,6 +792,7 @@
             if (dist < 6) {
               this.hopPhase = 'resting';
               this.restTimer = rand(0.6, 2.5);
+              this.approaching = false;
               this.pickTarget();
             } else {
               // Brief standing pause between hops, even mid-journey, so a
@@ -763,6 +865,16 @@
       ctx.translate(this.x, this.y + visualYOffset);
       ctx.scale(s * facing, s);
       ctx.drawImage(img, -bbox.centerX, -bbox.bottom, img.naturalWidth, img.naturalHeight);
+      if (this.isFriend) {
+        const at = HAT_ANCHOR[frameKey];
+        const p = this.hatPop - 1;
+        const pop = 1 + p * p * (2.7 * p + 1.7); // grows a little too big, then settles
+        const w = HAT_WIDTH * pop;
+        const h = (w * ASSETS.hat.naturalHeight) / ASSETS.hat.naturalWidth;
+        ctx.translate(at.x - bbox.centerX, at.y - bbox.bottom);
+        ctx.rotate(at.rot);
+        ctx.drawImage(ASSETS.hat, -w / 2, -h, w, h);
+      }
       ctx.restore();
 
       // Crumbs (the cookie itself is baked into the eat1-4 art, no
@@ -808,6 +920,67 @@
         ctx.restore();
       }
     }
+
+    // A little speech bubble over the head, kept on the grass: the card is in
+    // front of the canvas and would hide it.
+    drawBubble(ctx) {
+      if (!this.bubble) return;
+      const { text, age, duration } = this.bubble;
+      const gap = 6;
+      const left = this.x > cardBox.right ? cardBox.right + gap : gap;
+      const right = this.x < cardBox.left ? cardBox.left - gap : W - gap;
+      const padX = 11;
+      const lineH = 18;
+      ctx.save();
+      ctx.font = "500 15px 'Fredoka', sans-serif";
+      const measure = (lines) => Math.max(...lines.map((l) => ctx.measureText(l).width)) + padX * 2;
+      let lines = [text];
+      if (measure(lines) > right - left) lines = text.split(' ');
+      const fit = Math.min(1, (right - left) / measure(lines));
+      const w = measure(lines);
+      const h = lines.length * lineH + 9;
+
+      const headY = this.y - 429 * this.pixelScale; // top of the hat, standing
+      let cx = clamp(this.x + (326 - BBOXES.idle.centerX) * this.pixelScale * this.facing, left + (w * fit) / 2, right - (w * fit) / 2);
+      let bottom = headY - 10;
+      const underCard = this.x >= cardBox.left && this.x <= cardBox.right && this.y > cardBox.bottom && bottom - h < cardBox.bottom;
+      const beside = underCard || bottom - h < 4;
+      if (beside) {
+        // no room overhead: next to the head instead, without the pointer
+        const dir = this.x < (left + right) / 2 ? 1 : -1;
+        cx = clamp(this.x + dir * (60 * this.scale + w / 2), left + (w * fit) / 2, right - (w * fit) / 2);
+        bottom = Math.max(h + 4, headY + h + 12);
+      }
+
+      const show = Math.min(1, age / 0.18, (duration - age) / 0.3);
+      ctx.globalAlpha = Math.max(0, show);
+      ctx.translate(cx, bottom);
+      ctx.scale(fit * (0.85 + 0.15 * show), fit * (0.85 + 0.15 * show));
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#3b4a2d';
+      ctx.fillStyle = '#fffaf0';
+      const rad = 12;
+      ctx.beginPath();
+      ctx.moveTo(-w / 2 + rad, -h);
+      ctx.arcTo(w / 2, -h, w / 2, 0, rad);
+      ctx.arcTo(w / 2, 0, -w / 2, 0, rad);
+      if (!beside) {
+        ctx.lineTo(5, 0);
+        ctx.lineTo(0, 6);
+        ctx.lineTo(-5, 0);
+      }
+      ctx.arcTo(-w / 2, 0, -w / 2, -h, rad);
+      ctx.arcTo(-w / 2, -h, w / 2, -h, rad);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#3b4a2d';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      lines.forEach((l, i) => ctx.fillText(l, 0, -h + 5 + lineH * (i + 0.5)));
+      ctx.restore();
+    }
   }
 
   let raccoons = [];
@@ -816,12 +989,18 @@
     raccoons = [];
     if (savedList && savedList.length) {
       for (const sv of savedList) raccoons.push(new Raccoon(sv));
+      if (friend) raccoons[Math.max(0, savedList.findIndex((sv) => sv.friend))].isFriend = true;
       for (const r of raccoons) r.evict();
       return;
     }
     const area = W * H;
     const count = Math.max(6, Math.min(13, Math.round(area / 105000)));
-    for (let i = 0; i < count; i++) raccoons.push(new Raccoon());
+    // In a narrow window the friend shrinks a little to fit beside the card.
+    const roomScale = Math.max(0.55, (Math.max(cardBox.left, W - cardBox.right) - 14) / 124);
+    for (let i = 0; i < count; i++) raccoons.push(new Raccoon(null, friend && i === 0 ? Math.min(friend.scale, roomScale) : 0));
+    if (friend) raccoons[0].isFriend = true;
+    // A big one can run out of tries and land behind the card.
+    for (const r of raccoons) r.evict();
   }
 
   // --- cursor ------------------------------------------------------------
@@ -901,7 +1080,10 @@
       }
       applyRaccoonsHidden();
       if (raccoonsHidden) dismissHint();
-      else showHint();
+      else {
+        showHint();
+        setTimeout(greet, 700);
+      }
     });
     applyRaccoonsHidden();
   }
@@ -928,7 +1110,7 @@
   }
 
   function showHint() {
-    if (raccoonsHidden) return;
+    if (raccoonsHidden || friend) return; // someone with a friend knows how to feed it
     try {
       if (sessionStorage.getItem(HINT_KEY)) return;
       sessionStorage.setItem(HINT_KEY, '1');
@@ -972,6 +1154,7 @@
       r.draw(ctx);
     }
     while (si < sceneryFront.length) drawScenery(ctx, sceneryFront[si++]);
+    for (const r of list) r.drawBubble(ctx);
   }
 
   // Cap at ~60fps. On 120Hz laptop screens requestAnimationFrame fires twice
@@ -1152,6 +1335,7 @@
   const STATE_KEY = 'nick-meadow-state-v1';
 
   function saveState() {
+    saveFriend();
     if (!ASSETS) return;
     try {
       sessionStorage.setItem(
@@ -1159,7 +1343,7 @@
         JSON.stringify({
           W,
           H,
-          raccoons: raccoons.map((r) => ({ x: r.x, y: r.y, scale: r.scale, facing: r.facing, tx: r.tx, ty: r.ty, hopDistance: r.hopDistance })),
+          raccoons: raccoons.map((r) => ({ x: r.x, y: r.y, scale: r.scale, facing: r.facing, tx: r.tx, ty: r.ty, hopDistance: r.hopDistance, friend: r.isFriend })),
           scenery: sceneryItems.map((i) => ({ name: i.name, x: i.x, by: i.by, w: i.w, h: i.h, flip: i.flip })),
         })
       );
@@ -1213,6 +1397,7 @@
       balanceSides();
       runScene();
       setTimeout(showHint, 1800);
+      setTimeout(greet, 1500);
     })
     .catch((err) => {
       console.error('raccoons.js: failed to load sprite assets — check that the assets/ folder is next to this page.', err);
