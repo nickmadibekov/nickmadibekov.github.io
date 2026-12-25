@@ -1084,6 +1084,19 @@
     if (push) history.pushState({}, '', url);
     window.scrollTo(0, 0);
     refreshForCard();
+    countView(doc);
+  }
+
+  // GoatCounter only counts page loads by itself, so tell it about tab
+  // switches too. It may be blocked or not loaded yet; that must not matter.
+  function countView(doc) {
+    try {
+      const canonical = doc.querySelector('link[rel="canonical"]');
+      const path = canonical ? new URL(canonical.href).pathname : location.pathname;
+      window.goatcounter.count({ path, title: doc.title, referrer: '' });
+    } catch (err) {
+      // not counted, and nobody but the counter minds
+    }
   }
 
   // Hover photos (the "kitten" / "big boy" words): keep the popup inside the
