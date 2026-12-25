@@ -47,6 +47,15 @@ body {
   display: none;
 }
 
+/* "hide raccoons" was pressed: the plants stay, the cookie goes. */
+.raccoons-hidden, .raccoons-hidden body {
+  cursor: auto;
+}
+
+.raccoons-hidden .cursor-cookie {
+  display: none;
+}
+
 .card a {
   cursor: pointer;
 }
@@ -112,6 +121,30 @@ a:hover {
     url('assets/bg/grass-3.png') left 62px bottom 16px / 56px auto no-repeat,
     url('assets/bg/grass-5.png') right 96px bottom 18px / 64px auto no-repeat,
     url('assets/bg/flower-daisy.png') right 66px top 2px / 38px auto no-repeat;
+}
+
+/* "hide raccoons": inside the top right corner, under the daisy. */
+.raccoon-toggle {
+  position: absolute;
+  top: 30px;
+  right: 28px;
+  padding: 3px 14px 4px;
+  border: 2px solid var(--outline);
+  border-radius: 999px;
+  background: #e3edcb;
+  color: var(--outline);
+  font-family: 'Fredoka', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 500;
+  transition: background 0.15s ease;
+}
+
+.card .raccoon-toggle {
+  cursor: pointer;
+}
+
+.raccoon-toggle:hover {
+  background: #eef3dc;
 }
 
 .name {
@@ -329,63 +362,6 @@ a:hover {
 
 .content .fold > summary {
   position: relative;
-}
-
-.tip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.15rem;
-  height: 1.15rem;
-  margin-left: 4px;
-  border: 1.5px solid var(--outline);
-  border-radius: 50%;
-  background: #e3edcb;
-  color: var(--outline);
-  font-family: 'Nunito', sans-serif;
-  font-size: 0.72rem;
-  font-style: italic;
-  font-weight: 800;
-  line-height: 1;
-  cursor: help;
-  vertical-align: 2px;
-  user-select: none;
-}
-
-.tip::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: 0;
-  top: calc(100% + 6px);
-  z-index: 5;
-  width: min(320px, 100%);
-  padding: 10px 14px;
-  border: 2px solid var(--outline);
-  border-radius: 14px;
-  background: var(--card);
-  box-shadow: 4px 5px 0 rgba(59, 74, 45, 0.25);
-  color: var(--ink);
-  font-family: 'Nunito', sans-serif;
-  font-size: 0.88rem;
-  font-style: normal;
-  font-weight: 600;
-  line-height: 1.45;
-  text-transform: none;
-  letter-spacing: 0;
-  white-space: normal;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-3px);
-  transition: opacity 0.15s ease, transform 0.15s ease;
-  pointer-events: none;
-}
-
-.tip:hover::after,
-.tip:focus::after,
-.tip.show::after {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
 }
 
 .pooh {

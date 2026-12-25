@@ -323,6 +323,7 @@
     const g = sceneryBack.getContext('2d');
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     for (const b of bushes) drawScenery(g, b);
+    if (raccoonsHidden) drawMeadow([]); // no loop running to pick up the change
   }
 
   // Scatters a fresh meadow across the whole screen. Called on first load and
@@ -866,7 +867,7 @@
 
   // Tap a raccoon to feed it (touch and pen; a mouse feeds by hovering the cookie).
   document.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse') return;
+    if (e.pointerType === 'mouse' || raccoonsHidden) return;
     lastTouch = performance.now();
     if (e.target.closest && e.target.closest('.card, .toast, a, button')) return;
     // fingers are fat: accept a slightly generous area around each raccoon
@@ -876,6 +877,41 @@
       dismissHint();
     }
   });
+
+  // "hide raccoons" / "bring back raccoons", for anyone who came to read. The
+  // choice is remembered on this device.
+  const HIDDEN_KEY = 'nick-raccoons-hidden';
+  let raccoonsHidden = false;
+  try {
+    raccoonsHidden = localStorage.getItem(HIDDEN_KEY) === '1';
+  } catch (err) {
+    // storage unavailable: they just come back on the next visit
+  }
+
+  function addRaccoonToggle() {
+    const links = cardEl && cardEl.querySelector('.links');
+    if (!links) return;
+    links.insertAdjacentHTML('afterend', '<button type="button" class="raccoon-toggle"></button>');
+    cardEl.querySelector('.raccoon-toggle').addEventListener('click', () => {
+      raccoonsHidden = !raccoonsHidden;
+      try {
+        localStorage.setItem(HIDDEN_KEY, raccoonsHidden ? '1' : '0');
+      } catch (err) {
+        // storage unavailable: it still works for this page
+      }
+      applyRaccoonsHidden();
+      if (raccoonsHidden) dismissHint();
+      else showHint();
+    });
+    applyRaccoonsHidden();
+  }
+
+  function applyRaccoonsHidden() {
+    document.documentElement.classList.toggle('raccoons-hidden', raccoonsHidden);
+    const btn = cardEl && cardEl.querySelector('.raccoon-toggle');
+    if (btn) btn.textContent = raccoonsHidden ? 'bring back raccoons' : 'hide raccoons';
+    if (ASSETS) runScene(); // still loading: the scene starts itself
+  }
 
   // A small "you can feed the raccoons" notification that fades away by itself.
   const HINT_KEY = 'nick-feed-hint-seen';
@@ -892,6 +928,7 @@
   }
 
   function showHint() {
+    if (raccoonsHidden) return;
     try {
       if (sessionStorage.getItem(HINT_KEY)) return;
       sessionStorage.setItem(HINT_KEY, '1');
@@ -914,6 +951,28 @@
   // --- main loop -----------------------------------------------------
 
   let lastTime = performance.now();
+  let frameId = 0;
+
+  // Starts the animation, or with the raccoons hidden stops it and leaves the
+  // plants as a still picture.
+  function runScene() {
+    cancelAnimationFrame(frameId);
+    if (raccoonsHidden) drawMeadow([]);
+    else frameId = requestAnimationFrame(frame);
+  }
+
+  function drawMeadow(list) {
+    ctx.clearRect(0, 0, W, H);
+    // Bushes sit behind everything; grass and flowers are interleaved with the
+    // raccoons by baseline so a raccoon can stand behind a tuft in front of it.
+    if (sceneryBack && sceneryBack.width && sceneryBack.height) ctx.drawImage(sceneryBack, 0, 0, W, H);
+    let si = 0;
+    for (const r of list.slice().sort((a, b) => a.y - b.y)) {
+      while (si < sceneryFront.length && sceneryFront[si].by <= r.y) drawScenery(ctx, sceneryFront[si++]);
+      r.draw(ctx);
+    }
+    while (si < sceneryFront.length) drawScenery(ctx, sceneryFront[si++]);
+  }
 
   // Cap at ~60fps. On 120Hz laptop screens requestAnimationFrame fires twice
   // as often, which doubles the drawing work (and heat) with no visible gain.
@@ -921,14 +980,12 @@
 
   function frame(now) {
     if (now - lastTime < MIN_FRAME_MS) {
-      requestAnimationFrame(frame);
+      frameId = requestAnimationFrame(frame);
       return;
     }
     let dt = (now - lastTime) / 1000;
     lastTime = now;
     dt = Math.min(dt, 0.05);
-
-    ctx.clearRect(0, 0, W, H);
 
     let fedSomeone = false;
     for (const r of raccoons) {
@@ -943,17 +1000,8 @@
       dismissHint();
     }
 
-    // Bushes sit behind everything; grass and flowers are interleaved with the
-    // raccoons by baseline so a raccoon can stand behind a tuft in front of it.
-    if (sceneryBack && sceneryBack.width && sceneryBack.height) ctx.drawImage(sceneryBack, 0, 0, W, H);
-    let si = 0;
-    for (const r of raccoons.slice().sort((a, b) => a.y - b.y)) {
-      while (si < sceneryFront.length && sceneryFront[si].by <= r.y) drawScenery(ctx, sceneryFront[si++]);
-      r.draw(ctx);
-    }
-    while (si < sceneryFront.length) drawScenery(ctx, sceneryFront[si++]);
-
-    requestAnimationFrame(frame);
+    drawMeadow(raccoons);
+    frameId = requestAnimationFrame(frame);
   }
 
   let relayoutTimer = null;
@@ -1031,6 +1079,7 @@
     const nextCard = doc.querySelector('.card');
     if (!nextCard || !cardEl) throw new Error('no card in ' + url);
     cardEl.innerHTML = nextCard.innerHTML;
+    if (!document.documentElement.classList.contains('no-meadow')) addRaccoonToggle();
     document.title = doc.title;
     if (push) history.pushState({}, '', url);
     window.scrollTo(0, 0);
@@ -1065,7 +1114,6 @@
     if (p) placePeek(p);
   });
 
-  // Tapping the little (i) shows its note (hovering does too, but touch screens can't hover).
   document.addEventListener('click', (e) => {
     const peek = e.target.closest && e.target.closest('.peek');
     for (const p of document.querySelectorAll('.peek.show')) if (p !== peek) p.classList.remove('show');
@@ -1073,11 +1121,6 @@
       placePeek(peek);
       peek.classList.toggle('show');
     }
-    const tip = e.target.closest && e.target.closest('.tip');
-    for (const t of document.querySelectorAll('.tip.show')) if (t !== tip) t.classList.remove('show');
-    if (!tip) return;
-    e.preventDefault(); // inside a summary: don't also open or close the section
-    tip.classList.toggle('show');
   });
 
   document.addEventListener('click', (e) => {
@@ -1138,6 +1181,7 @@
     document.documentElement.classList.add('no-meadow');
     return;
   }
+  addRaccoonToggle();
   Promise.all([loadAssets(), loadScenery()])
     .then(([{ assets, bboxes }]) => {
       ASSETS = assets;
@@ -1154,7 +1198,7 @@
       }
       initRaccoons(saved && saved.raccoons);
       balanceSides();
-      requestAnimationFrame(frame);
+      runScene();
       setTimeout(showHint, 1800);
     })
     .catch((err) => {
