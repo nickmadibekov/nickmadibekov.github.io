@@ -171,6 +171,9 @@ a:hover {
 
 .links .sep {
   margin: 0 8px;
+}
+
+.sep {
   color: #a9bd86;
 }
 
@@ -552,26 +555,9 @@ a:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 8px;
-}
-
-.papers .plinks a {
-  display: block;
-  width: 5.2rem;
-  text-align: center;
-  padding: 2px 0;
-  border: 2px solid var(--outline);
-  border-radius: 999px;
-  background: #e3edcb;
-  color: var(--outline);
-  font-family: 'Fredoka', sans-serif;
-  font-size: 0.82rem;
-  text-decoration: none;
-}
-
-.papers .plinks a:hover {
-  background: #d3e3b0;
-  color: var(--outline);
+  margin-top: 2px;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
 }
 
 .content .me {
