@@ -37,7 +37,7 @@ body {
   cursor: auto;
 }
 
-/* No room for raccoons (phones, narrow windows): no meadow, normal cursor. */
+/* no raccoons on small screens */
 .no-meadow, .no-meadow body {
   cursor: auto;
 }
@@ -47,7 +47,7 @@ body {
   display: none;
 }
 
-/* "hide raccoons" was pressed: the plants stay, the cookie goes. */
+/* raccoons hidden */
 .raccoons-hidden, .raccoons-hidden body {
   cursor: auto;
 }
@@ -89,9 +89,7 @@ a:hover {
   padding: 40px 20px;
 }
 
-/* Card: a stitched patch with a thick crayon outline, uneven hand-cut
-   corners and a hard offset shadow, with a bit of the meadow growing out
-   of its edges. */
+/* card */
 .card {
   position: relative;
   width: 100%;
@@ -123,7 +121,6 @@ a:hover {
     url('assets/bg/flower-daisy.png') right 66px top 2px / 38px auto no-repeat;
 }
 
-/* "hide raccoons": inside the top right corner, under the daisy. */
 .raccoon-toggle {
   position: absolute;
   top: 30px;
@@ -589,7 +586,6 @@ a:hover {
   font-style: italic;
 }
 
-/* Wrapper positions the cursor instantly (no transition — avoids lag behind the mouse). */
 .cursor-cookie {
   position: fixed;
   top: 0;
@@ -606,7 +602,6 @@ a:hover {
   opacity: 0;
 }
 
-/* Inner visual carries the bite/pulse animation, decoupled from position. */
 .cookie-visual {
   position: absolute;
   top: -17px;
