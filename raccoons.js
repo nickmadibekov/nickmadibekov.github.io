@@ -1,4 +1,5 @@
 (() => {
+  const { plant, bake, drawPlant, cookie, PLANTS } = Drawings;
   const canvas = document.getElementById('raccoon-canvas');
   const ctx = canvas.getContext('2d');
   const cursorEl = document.getElementById('cursorCookie');
@@ -66,11 +67,6 @@
     return false;
   }
 
-  function inCard(x, y, margin) {
-    const m = margin || 0;
-    return x > cardRect.left - m && x < cardRect.right + m && y > cardRect.top - m && y < cardRect.bottom + m;
-  }
-
   function tooCloseToOthers(x, y, minDist, self) {
     for (const other of raccoons) {
       if (other === self) continue;
@@ -83,39 +79,6 @@
     return a + Math.random() * (b - a);
   }
 
-  const ASSET_FILES = {
-    idle: 'assets/raccoon-jump-1.png',
-    crouch: 'assets/raccoon-jump-3.png',
-    air: 'assets/raccoon-jump-2.png',
-    land: 'assets/raccoon-jump-4.png',
-    eat1: 'assets/raccoon-eat-1.png',
-    eat2: 'assets/raccoon-eat-2.png',
-    eat3: 'assets/raccoon-eat-3.png',
-    eat4: 'assets/raccoon-eat-4.png',
-    crumb1: 'assets/crumb-1.png',
-    crumb2: 'assets/crumb-2.png',
-    hearts: 'assets/hearts.png',
-    hat: 'assets/takiya.png',
-  };
-
-  const MOUTH_ANCHOR = { x: 347, y: 271 };
-
-  // content bounds of each image (getImageData fails on file://)
-  const BBOX_DATA = {
-    idle: { minX: 19, minY: 45, maxX: 468, maxY: 447 },
-    crouch: { minX: 15, minY: 110, maxX: 473, maxY: 406 },
-    air: { minX: 24, minY: 33, maxX: 465, maxY: 446 },
-    land: { minX: 24, minY: 107, maxX: 469, maxY: 405 },
-    eat1: { minX: 18, minY: 43, maxX: 457, maxY: 430 },
-    eat2: { minX: 18, minY: 43, maxX: 458, maxY: 431 },
-    eat3: { minX: 17, minY: 43, maxX: 458, maxY: 432 },
-    eat4: { minX: 18, minY: 43, maxX: 458, maxY: 431 },
-    crumb1: { minX: 242, minY: 239, maxX: 258, maxY: 253 },
-    crumb2: { minX: 243, minY: 242, maxX: 257, maxY: 254 },
-    hat: { minX: 0, minY: 0, maxX: 300, maxY: 171 },
-    hearts: { minX: 0, minY: 0, maxX: 780, maxY: 260 },
-  };
-
   // hearts drawn by my niece and nephew: [left, top, right, bottom]
   const HEARTS = [
     [15, 21, 114, 109], [145, 21, 245, 109], [275, 18, 374, 112], [413, 16, 497, 114],
@@ -123,29 +86,7 @@
     [290, 145, 360, 244], [413, 146, 497, 244], [541, 145, 629, 244], [665, 159, 764, 231],
   ];
 
-  // hat position and tilt in each frame
-  const HAT_WIDTH = 150;
-  const HAT_ANCHOR = {
-    idle: { x: 326, y: 104, rot: -0.05 },
-    crouch: { x: 326, y: 170, rot: -0.02 },
-    air: { x: 320, y: 95, rot: -0.05 },
-    land: { x: 334, y: 170, rot: -0.02 },
-    eat1: { x: 317, y: 102, rot: -0.05 },
-    eat2: { x: 317, y: 102, rot: -0.05 },
-    eat3: { x: 317, y: 102, rot: -0.05 },
-    eat4: { x: 317, y: 102, rot: -0.05 },
-  };
-
-  function bboxFromData(d) {
-    return {
-      minX: d.minX, minY: d.minY, maxX: d.maxX, maxY: d.maxY,
-      width: d.maxX - d.minX,
-      height: d.maxY - d.minY,
-      centerX: (d.minX + d.maxX) / 2,
-      centerY: (d.minY + d.maxY) / 2,
-      bottom: d.maxY,
-    };
-  }
+  let heartSheet = null;
 
   function loadImage(src) {
     return new Promise((resolve, reject) => {
@@ -156,82 +97,27 @@
     });
   }
 
-  let ASSETS = null;
-  let BBOXES = null;
-
-  async function loadAssets() {
-    const keys = Object.keys(ASSET_FILES);
-    const imgs = await Promise.all(keys.map((k) => loadImage(ASSET_FILES[k])));
-    const assets = {};
-    keys.forEach((k, i) => { assets[k] = imgs[i]; });
-    const bboxes = {};
-    keys.forEach((k) => { bboxes[k] = bboxFromData(BBOX_DATA[k]); });
-    return { assets, bboxes };
-  }
-
   // plants
-  const SCENERY = {
-    'bush-1': { kind: 'bush', w: 120 },
-    'bush-2': { kind: 'bush', w: 100 },
-    'bush-3': { kind: 'bush', w: 118 },
-    'grass-1': { kind: 'grass', h: 26 },
-    'grass-2': { kind: 'grass', h: 26 },
-    'grass-3': { kind: 'grass', h: 30 },
-    'grass-4': { kind: 'grass', h: 46 },
-    'grass-5': { kind: 'grass', h: 24 },
-    'grass-6': { kind: 'grass', h: 18 },
-    'flower-daisy': { kind: 'flower', h: 38 },
-    'flower-coral': { kind: 'flower', h: 34 },
-    'flower-yellow': { kind: 'flower', h: 30 },
-    'flower-pink': { kind: 'flower', h: 36 },
-    'flower-tulip': { kind: 'flower', h: 34 },
-    'flower-tiny': { kind: 'flower', h: 33 },
-  };
-
-  const SCENERY_IMAGES = {};
   let sceneryBack = null;
   let sceneryFront = [];
 
-  function loadScenery() {
-    return Promise.all(
-      Object.keys(SCENERY).map((name) =>
-        loadImage(`assets/bg/${name}.png`)
-          .then((img) => { SCENERY_IMAGES[name] = img; })
-          .catch(() => {})
-      )
-    );
-  }
-
-  function makeSprite(img, tw, th) {
-    let src = img;
-    let cw = img.naturalWidth;
-    let ch = img.naturalHeight;
-    while (cw / 2 > tw) {
-      cw = Math.round(cw / 2);
-      ch = Math.round(ch / 2);
-      const c = document.createElement('canvas');
-      c.width = cw;
-      c.height = ch;
-      const g = c.getContext('2d');
-      g.imageSmoothingQuality = 'high';
-      g.drawImage(src, 0, 0, cw, ch);
-      src = c;
-    }
-    const out = document.createElement('canvas');
-    out.width = Math.max(1, Math.round(tw));
-    out.height = Math.max(1, Math.round(th));
-    const g = out.getContext('2d');
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(src, 0, 0, out.width, out.height);
-    return out;
-  }
-
   function drawScenery(c, it) {
-    c.save();
-    c.translate(it.x, it.by);
-    if (it.flip) c.scale(-1, 1);
-    c.drawImage(it.sprite, -it.w / 2, -it.h, it.w, it.h);
-    c.restore();
+    drawPlant(c, it.art, it.x, it.by, it.bend, it.flip);
+  }
+
+  function swayPlants(dt, now) {
+    const t = now / 1000;
+    for (const it of sceneryFront) {
+      let push = 0;
+      for (const r of raccoons) {
+        const dx = it.x - r.x, near = 46 * r.scale + it.w * 0.2;
+        if (r.moving && Math.abs(it.by - r.y) < 16 && Math.abs(dx) < near) push += (dx < 0 ? -1 : 1) * 0.3 * (1 - Math.abs(dx) / near);
+      }
+      if (hasMouse && Math.abs(mouseX - it.x) < it.w * 0.6 && mouseY < it.by + 6 && mouseY > it.by - it.h) push += clamp(mouseVX / 1400, -0.35, 0.35);
+      const wind = 0.035 * Math.sin(t * 0.9 - it.x * 0.006 + it.phase) + 0.018 * Math.sin(t * 2.1 + it.phase * 3);
+      it.vel += ((wind + push - it.bend) * 55 - it.vel * 7) * dt;
+      it.bend += it.vel * dt;
+    }
   }
 
   function clamp(v, lo, hi) {
@@ -245,41 +131,43 @@
     return x + w / 2 > cardBox.left - m && x - w / 2 < cardBox.right + m && by > cardBox.top - m && by - h < cardBox.bottom + m;
   }
 
-  function makeItem(name, x, by, w, h, flip) {
-    return { name, kind: SCENERY[name].kind, x, by, w, h, flip, sprite: makeSprite(SCENERY_IMAGES[name], w * DPR, h * DPR) };
+  function makeItem(name, seed, px, x, by, flip) {
+    const art = plant(name, seed, px);
+    return { name, seed, px, kind: PLANTS[name.split(':')[0]].kind, x, by, w: art.w, h: art.h, flip, art, bend: 0, vel: 0, phase: (seed % 628) / 100 };
   }
 
-  function sizeFor(name) {
-    const spec = SCENERY[name];
-    const img = SCENERY_IMAGES[name];
-    const jitter = rand(0.85, 1.15);
-    if (spec.w) {
-      const w = spec.w * jitter;
-      return { w, h: (w * img.naturalHeight) / img.naturalWidth };
-    }
-    const h = spec.h * jitter;
-    return { w: (h * img.naturalWidth) / img.naturalHeight, h };
+  // every visit gets one bush and four flowers: a pink, a yellow, a red and one more
+  function pickGarden() {
+    const one = (list) => list[Math.floor(Math.random() * list.length)];
+    const tulip = Math.floor(Math.random() * 5);
+    return {
+      bush: ['bush:' + one([0, 1, 2])],
+      grass: ['grass:0', 'grass:1', 'grass:2', 'spray', 'fan', 'grass:0', 'grass:2', 'fan', 'sprig'],
+      flower: [tulip === 0 ? 'tulip:2' : 'star', tulip === 1 ? 'tulip:1' : 'butter', tulip > 2 ? 'tulip:0' : 'coral', one(['daisy', 'daisy', 'trio'])],
+    };
   }
 
-  function pickSpot(w, h, items, sideOnly) {
+  function roomFor(it) {
+    return it.kind === 'bush' ? it.w * 0.34 : 0;
+  }
+
+  // finds the roomiest free spot, either around the card or behind it
+  function pickSpot(item, behind, gap, tries) {
+    const { w, h } = item;
     let best = null;
-    let bestScore = -1;
-    for (let t = 0; t < 18; t++) {
-      let x = rand(w / 2 + 4, Math.max(w / 2 + 5, W - w / 2 - 4));
-      if (sideOnly) {
-        const m = 28 + w / 2;
-        const leftMax = cardBox.left - m;
-        const rightMin = cardBox.right + m;
-        const canL = leftMax > w / 2 + 4;
-        const canR = rightMin < W - w / 2 - 4;
-        if (!canL && !canR) return null;
-        x = (canL && !canR) || (canL && Math.random() < 0.5) ? rand(w / 2 + 4, leftMax) : rand(rightMin, W - w / 2 - 4);
-      }
+    let bestScore = gap;
+    for (let t = 0; t < tries; t++) {
+      const x = rand(w / 2 + 4, Math.max(w / 2 + 5, W - w / 2 - 4));
       const by = rand(Math.min(h + 6, H - 4), H - 4);
-      let nearest = Infinity;
-      for (const p of items) nearest = Math.min(nearest, Math.hypot(p.x - x, p.by - p.h / 2 - (by - h / 2)));
-      if (nearest > bestScore) {
-        bestScore = nearest;
+      if (pieceHitsCard(x, by, w, h) !== behind) continue;
+      let score = Infinity;
+      for (const p of sceneryItems) {
+        const d = Math.hypot(p.x - x, p.by - p.h / 2 - (by - h / 2)) - roomFor(p) - roomFor(item);
+        score = Math.min(score, p.name === item.name && p.kind !== 'grass' ? d * 0.6 : d);
+        if (score <= bestScore) break;
+      }
+      if (score > bestScore) {
+        bestScore = score;
         best = { x, by };
       }
     }
@@ -291,6 +179,7 @@
     sceneryFront = shown.filter((i) => i.kind !== 'bush').sort((a, b) => a.by - b.by);
     const bushes = shown.filter((i) => i.kind === 'bush').sort((a, b) => a.by - b.by);
     if (!W || !H) return;
+    for (const i of shown) if (i.art.layers[0].ink) bake(i.art, DPR);
     sceneryBack = document.createElement('canvas');
     sceneryBack.width = W * DPR;
     sceneryBack.height = H * DPR;
@@ -302,43 +191,23 @@
 
   function layoutScenery() {
     sceneryItems = [];
-    const names = Object.keys(SCENERY_IMAGES);
-    if (names.length) {
-      const area = W * H;
-      const plan = [
-        ['bush', clamp(Math.round(area / 150000), 4, 9)],
-        ['flower', clamp(Math.round(area / 48000), 8, 32)],
-        ['grass', clamp(Math.round(area / 25000), 14, 58)],
-      ];
-      for (const [kind, count] of plan) {
-        const pool = names.filter((n) => SCENERY[n].kind === kind);
-        if (!pool.length) continue;
-        for (let i = 0; i < count; i++) {
-          const name = pool[Math.floor(Math.random() * pool.length)];
-          const { w, h } = sizeFor(name);
-          const spot = pickSpot(w, h, sceneryItems);
-          if (spot) sceneryItems.push(makeItem(name, spot.x, spot.by, w, h, Math.random() < 0.5));
-        }
-      }
-    }
-    if (names.length) {
-      const sideW = Math.max(0, cardBox.left - 28) + Math.max(0, W - cardBox.right - 28);
-      const extra = Math.round((sideW * H) / 38000);
-      const mix = [['grass', 0.55], ['flower', 0.35], ['bush', 0.1]];
-      for (let i = 0; i < extra; i++) {
-        let roll = Math.random();
-        let kind = 'grass';
-        for (const [k, p] of mix) {
-          if (roll < p) { kind = k; break; }
-          roll -= p;
-        }
-        const pool = names.filter((n) => SCENERY[n].kind === kind);
-        if (!pool.length) continue;
-        const name = pool[Math.floor(Math.random() * pool.length)];
-        const { w, h } = sizeFor(name);
-        const spot = pickSpot(w, h, sceneryItems, true);
-        if (spot) sceneryItems.push(makeItem(name, spot.x, spot.by, w, h, Math.random() < 0.5));
-      }
+    const garden = pickGarden();
+    const m = 28;
+    const covered = Math.max(0, Math.min(W, cardBox.right + m) - Math.max(0, cardBox.left - m)) * Math.max(0, Math.min(H, cardBox.bottom + m) - Math.max(0, cardBox.top - m));
+    const grow = (kind, i, behind, gap, tries) => {
+      const name = garden[kind][i % garden[kind].length];
+      const item = makeItem(name, Math.floor(rand(1, 1e9)), rand(...PLANTS[name.split(':')[0]].tall), 0, 0, Math.random() < 0.5);
+      const spot = pickSpot(item, behind, gap, tries);
+      if (spot) sceneryItems.push(Object.assign(item, spot));
+      return spot;
+    };
+    for (const behind of [false, true]) {
+      const area = behind ? covered : W * H - covered;
+      const bushes = clamp(Math.round(area / 105000), 2, 14);
+      const flowers = clamp(Math.round(area / 42000), 4, 36);
+      for (let i = 0; i < bushes; i++) grow('bush', 0, behind, 40, 60);
+      for (let i = 0; i < flowers; i++) grow('flower', i, behind, 50, 60);
+      for (let i = 0, misses = 0; misses < 5 && i < 260; i++) if (!grow('grass', i, behind, 54, 70)) misses++;
     }
     rebuildSceneryLayers();
   }
@@ -346,20 +215,11 @@
   // raccoons
 
   const BASE_HEIGHT_PX = 110;
-  const CROUCH_DURATION = 0.12;
-  const AIR_DURATION = 0.32;
-  const LAND_DURATION = 0.12;
-
-  const EAT_CYCLE_MS = 300;
-  const EAT_BITES = 4;
-  const EAT_DURATION = EAT_CYCLE_MS * EAT_BITES;
+  const UNIT = BASE_HEIGHT_PX / 402;
 
   // the first raccoon you feed becomes your friend (localStorage only)
   const FRIEND_KEY = 'nick-raccoon-friend';
-  const FRIEND_NAMES = [
-    'Biscuit', 'Waffle', 'Mochi', 'Pickle', 'Noodle', 'Peanut', 'Dumpling', 'Pretzel', 'Maple', 'Crumpet',
-    'Toast', 'Bean', 'Nugget', 'Olive', 'Pudding', 'Radish', 'Tater', 'Churro', 'Clementine', 'Alma',
-  ];
+  const FRIEND_NAMES = ['Pookie', 'Mochi', 'Biscuit', 'Waffle', 'Churro', 'Dumpling', 'Noodle', 'Peanut', 'Maple', 'Alma', 'Pretzel', 'Toast', 'Bean', 'Nugget'];
   const NEW_VISIT_MS = 30 * 60 * 1000;
   let friend = loadFriend();
   let greetingDue = !!friend && Date.now() - friend.seen > NEW_VISIT_MS;
@@ -367,7 +227,7 @@
   function loadFriend() {
     try {
       const f = JSON.parse(localStorage.getItem(FRIEND_KEY));
-      if (!f || !FRIEND_NAMES.includes(f.name)) return null;
+      if (!f || typeof f.name !== 'string' || f.name.length > 20) return null;
       return { name: f.name, scale: clamp(Number(f.scale) || 0.8, 0.55, 1.05), cookies: Number(f.cookies) || 0, seen: Number(f.seen) || 0 };
     } catch (err) {
       return null;
@@ -388,6 +248,7 @@
     saveFriend();
     r.isFriend = true;
     r.hatPop = 0;
+    r.hatWait = 0.3;
     r.say(`i'm ${friend.name}!`, 4);
   }
 
@@ -402,112 +263,135 @@
     r.burst(3, 0.1);
   }
 
+  const { lerp, smooth, step, newPose, render } = Drawings;
+  const HOP = 200;
+
   class Raccoon {
     constructor(saved, scale) {
       this.scale = saved ? clamp(saved.scale, 0.55, 1.05) : scale || rand(0.55, 1.05);
+      this.pixelScale = UNIT * this.scale;
       this.isFriend = false;
       this.hatPop = 1;
+      this.hatWait = 0;
       this.bubble = null;
-      this.approaching = false;
-      this.pixelScale = (BASE_HEIGHT_PX * this.scale) / BBOXES.idle.height;
-      const spawnSpacing = 85;
       this.x = rand(40, W - 40);
       this.y = rand(90, H - 40);
-      let placed = false;
-      for (let i = 0; i < 30 && !placed; i++) {
-        const nx = rand(40, W - 40);
-        const ny = rand(90, H - 40);
-        if (overlapsCard(nx, ny, this.scale)) continue;
-        if (i < 18 && tooCloseToOthers(nx, ny, spawnSpacing, this)) continue;
-        this.x = nx;
-        this.y = ny;
-        placed = true;
-      }
-      this.tx = this.x;
-      this.ty = this.y;
-      this.facing = 1;
-      this.hopDistance = rand(45, 85) * this.scale;
-      this.bobPhase = Math.random() * Math.PI * 2;
-
-      this.state = 'wander';
-      this.hopPhase = 'resting';
-      this.restTimer = rand(0, 1.5);
-      this.phaseTimer = 0;
-      this.hopStart = { x: this.x, y: this.y };
-      this.hopEnd = { x: this.x, y: this.y };
-
-      this.eatTimer = 0;
-      this.eatDuration = 0;
-      this.eatFrameIndex = 0;
-      this.crumbs = [];
-      this.crumbSpawnTimer = 0;
-      this.willDropCrumbs = false;
-      this.crumbsSpawned = 0;
-      this.maxCrumbs = 0;
-      this.hearts = [];
-      this.heartSpawnQueue = [];
-
-      this.pickTarget();
-
+      if (!saved) this.place();
+      this.dir = Math.random() < 0.5 ? 1 : -1;
       if (saved) {
         this.x = clamp(saved.x, 30 * this.scale, W - 30 * this.scale);
         this.y = clamp(saved.y, 80, H - 4);
-        this.facing = saved.facing;
-        this.hopDistance = saved.hopDistance;
-        this.hopStart = { x: this.x, y: this.y };
-        this.hopEnd = { x: this.x, y: this.y };
-        this.restTimer = rand(0, 0.5);
-        if (
-          saved.tx >= 30 * this.scale &&
-          saved.tx <= W - 30 * this.scale &&
-          saved.ty >= 80 &&
-          saved.ty <= H - 8 &&
-          !overlapsCard(saved.tx, saved.ty, this.scale) &&
-          !pathHitsCard(this.x, this.y, saved.tx, saved.ty, this.scale)
-        ) {
-          this.tx = saved.tx;
-          this.ty = saved.ty;
-        } else {
-          this.pickTarget();
-        }
+        this.dir = saved.facing < 0 ? -1 : 1;
+      }
+      this.face = this.dir;
+      this.turn = null;
+
+      this.pose = newPose();
+      this.t = rand(0, 20);
+      this.act = 'idle';
+      this.at = 0;
+      this.rest = rand(0, 2.5);
+      this.goal = null;
+      this.job = null;
+      this.full = false;
+      this.hurry = 1;
+      this.phase = rand(0, 1);
+      this.gait = 0;
+      this.height = 0;
+      this.blink = rand(1, 4);
+      this.blinkT = 9;
+      this.peek = rand(0.5, 2);
+      this.look = [0, 0];
+      this.twitch = [9, 9, rand(2, 6)];
+      this.crumbs = [];
+      this.crumbBite = -1;
+      this.hearts = [];
+      this.heartSpawnQueue = [];
+      this.s = {};
+      for (const [name, k, d] of [
+        ['by', 190, 17], ['pitch', 120, 15], ['stretch', 210, 15], ['head', 90, 13], ['hy', 150, 14], ['lx', 60, 13], ['ly', 60, 13],
+        ['tail', 38, 6.5], ['tip', 26, 5], ['ears', 130, 12], ['arm', 70, 16], ['happy', 120, 21],
+      ]) this.s[name] = { v: 0, vel: 0, to: 0, k, d };
+    }
+
+    place() {
+      for (let i = 0; i < 30; i++) {
+        const nx = rand(60 * this.scale, W - 60 * this.scale);
+        const ny = rand(114 * this.scale, H - 12);
+        if (overlapsCard(nx, ny, this.scale)) continue;
+        if (i < 18 && tooCloseToOthers(nx, ny, 85, this)) continue;
+        this.x = nx;
+        this.y = ny;
+        break;
       }
     }
 
-    pickTarget() {
-      const minSpacing = 85;
-      for (let i = 0; i < 30; i++) {
-        const nx = rand(30 * this.scale, W - 30 * this.scale);
-        const ny = rand(80, H - 8);
-        if (overlapsCard(nx, ny, this.scale)) continue;
-        if (pathHitsCard(this.x, this.y, nx, ny, this.scale)) continue;
-        if (i < 18 && tooCloseToOthers(nx, ny, minSpacing, this)) continue;
-        this.tx = nx;
-        this.ty = ny;
-        return;
-      }
-      for (let i = 0; i < 30; i++) {
-        const a = rand(0, Math.PI * 2);
-        const d = rand(60, 200);
-        const nx = clamp(this.x + Math.cos(a) * d, 30 * this.scale, W - 30 * this.scale);
-        const ny = clamp(this.y + Math.sin(a) * d, 80, H - 8);
-        if (overlapsCard(nx, ny, this.scale)) continue;
-        if (pathHitsCard(this.x, this.y, nx, ny, this.scale)) continue;
-        this.tx = nx;
-        this.ty = ny;
-        return;
-      }
-      this.tx = this.x;
-      this.ty = this.y;
+    get facing() { return this.dir; }
+    get moving() { return this.gait > 0.15 || this.act === 'hop'; }
+
+    settle(rest) {
+      this.act = 'idle';
+      this.at = 0;
+      this.rest = rest;
+      this.goal = null;
+      this.hurry = 1;
     }
+
+    walkTo(x, y) {
+      this.act = 'walk';
+      this.goal = { x, y };
+    }
+
+    wander() {
+      const hopX = this.x + HOP * this.pixelScale * this.dir;
+      if (Math.random() < 0.2 && hopX > 58 * this.scale && hopX < W - 58 * this.scale && !pathHitsCard(this.x, this.y, hopX, this.y, this.scale)) {
+        this.act = 'hop';
+        this.at = 0;
+        this.landed = false;
+        return;
+      }
+      for (let i = 0; i < 40; i++) {
+        const way = Math.random() < 0.6 ? this.dir : -this.dir;
+        const nx = this.x + way * rand(45, 230), ny = this.y + rand(-70, 70);
+        if (nx < 58 * this.scale || nx > W - 58 * this.scale || ny < 114 * this.scale || ny > H - 8) continue;
+        if (pathHitsCard(this.x, this.y, nx, ny, this.scale)) continue;
+        if (i < 24 && tooCloseToOthers(nx, ny, 85, this)) continue;
+        this.walkTo(nx, ny);
+        return;
+      }
+      this.rest = rand(1, 3);
+    }
+
+    fetch(c, spot) {
+      this.job = c;
+      this.spot = spot;
+      this.hurry = 1.55;
+      if (this.act !== 'hop') this.walkTo(spot.x, spot.y);
+    }
+
+    arrive() {
+      if (!this.job) {
+        this.settle(rand(0.8, 3.4));
+        return;
+      }
+      const way = this.job.x >= this.x ? 1 : -1;
+      if (way !== this.dir) {
+        if (!this.turn) this.flip(way);
+        return;
+      }
+      if (this.turn || this.job.t < 0.6) return;
+      this.goal = null;
+      this.act = 'pick';
+      this.at = 0;
+    }
+
+    flip() { this.turn = { t: 0, from: this.dir }; }
 
     comeCloser() {
       const gap = 62 * this.scale + 8;
       const nx = this.x < cardBox.left ? cardBox.left - gap : this.x > cardBox.right ? cardBox.right + gap : this.x;
       if (nx < 30 * this.scale || nx > W - 30 * this.scale || pathHitsCard(this.x, this.y, nx, this.y, this.scale)) return;
-      this.tx = nx;
-      this.ty = this.y;
-      this.restTimer = Math.min(this.restTimer, 0.2);
-      this.approaching = Math.abs(nx - this.x) > 20;
+      if (Math.abs(nx - this.x) > 20) this.walkTo(nx, this.y);
     }
 
     say(text, duration) {
@@ -530,30 +414,34 @@
       cands.sort((a, b) => Math.hypot(a.x - this.x, a.y - this.y) - Math.hypot(b.x - this.x, b.y - this.y));
       this.x = cands[0].x;
       this.y = cands[0].y;
-      if (this.state !== 'eating') {
-        this.hopPhase = 'resting';
-        this.restTimer = rand(0.2, 0.8);
-      }
-      this.pickTarget();
+      if (this.act !== 'eat') this.settle(rand(0.2, 0.8));
     }
 
     startEating() {
       if (this.isFriend) {
         friend.cookies++;
         saveFriend();
-        if (!this.bubble) this.say(friend.name, 2);
+        if (!this.bubble) this.say(friend.name, 2.6);
       }
-      this.state = 'eating';
-      this.eatTimer = 0;
-      this.eatDuration = EAT_DURATION;
-      this.eatFrameIndex = 0;
-      this.crumbs = [];
-      this.crumbSpawnTimer = rand(0.1, 0.25);
-      this.willDropCrumbs = Math.random() < 0.55;
-      this.crumbsSpawned = 0;
-      this.maxCrumbs = Math.random() < 0.5 ? 2 : 3;
-      this.hearts = [];
-      this.burst(Math.random() < 0.7 ? 3 : 4, 0);
+      this.job = null;
+      this.goal = null;
+      this.hurry = 1;
+      this.act = 'eat';
+      this.at = 0;
+      this.height = 0;
+      this.crumbBite = -1;
+      this.burst(Math.random() < 0.7 ? 3 : 4, 1.1);
+    }
+
+    dropCrumbs(bite, f) {
+      if (f < 0.2 || bite === this.crumbBite) return;
+      this.crumbBite = bite;
+      for (let i = 0; i < 2; i++) {
+        this.crumbs.push({
+          x: this.x + (80 * this.dir * this.pixelScale) + rand(-4, 4), y: this.y - 150 * this.pixelScale,
+          vx: rand(-18, 18), vy: rand(-26, -8), life: 1, r: rand(1.1, 2.1) * (0.6 + this.scale * 0.5), dark: Math.random() < 0.3,
+        });
+      }
     }
 
     burst(count, wait) {
@@ -570,7 +458,7 @@
     }
 
     spawnHeart() {
-      const headHeight = BBOXES.idle.height * this.pixelScale;
+      const headHeight = BASE_HEIGHT_PX * this.scale;
       const headCenterX = this.x;
       const headCenterY = this.y - headHeight * 0.88;
       const angle = this.heartAngles.pop();
@@ -593,39 +481,15 @@
       });
     }
 
-    startHop() {
-      const dx = this.tx - this.x;
-      const dy = this.ty - this.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 8) {
-        this.hopPhase = 'resting';
-        this.restTimer = rand(0.5, 1.4);
-        this.pickTarget();
-        return;
-      }
-      const step = Math.min(this.hopDistance, dist);
-      const dirX = dist > 0.01 ? dx / dist : 0;
-      const dirY = dist > 0.01 ? dy / dist : 0;
-      this.hopStart = { x: this.x, y: this.y };
-      this.hopEnd = { x: this.x + dirX * step, y: this.y + dirY * step };
-      if (Math.abs(dx) > 2) this.facing = dx > 0 ? 1 : -1;
-      this.hopPhase = 'crouch';
-      this.phaseTimer = 0;
-    }
-
     update(dt) {
-      this.bobPhase += dt * 3.2;
-      this.hatPop = Math.min(1, this.hatPop + dt * 2.8);
       if (this.bubble) {
         this.bubble.age += dt;
         if (this.bubble.age >= this.bubble.duration) this.bubble = null;
       }
-
       for (const c of this.crumbs) {
         c.vy += 70 * dt;
         c.x += c.vx * dt;
         c.y += c.vy * dt;
-        c.rot += c.rotSpeed * dt;
         c.life -= dt * 1.1;
       }
       this.crumbs = this.crumbs.filter((c) => c.life > 0);
@@ -651,88 +515,218 @@
         }
       }
 
-      if (this.state === 'eating') {
-        this.eatTimer += dt * 1000;
-        const progress = Math.min(this.eatTimer / this.eatDuration, 1);
-        this.eatFrameIndex = Math.min(EAT_BITES - 1, Math.floor(this.eatTimer / EAT_CYCLE_MS));
 
-        if (this.willDropCrumbs && this.crumbsSpawned < this.maxCrumbs) {
-          this.crumbSpawnTimer -= dt;
-          if (this.crumbSpawnTimer <= 0 && progress < 0.85) {
-            this.crumbSpawnTimer = rand(0.25, 0.4);
-            this.crumbsSpawned++;
-            const bbox = BBOXES.eat1;
-            const anchorX = this.x + (MOUTH_ANCHOR.x - bbox.centerX) * this.pixelScale * this.facing;
-            const anchorY = this.y + (MOUTH_ANCHOR.y - bbox.bottom) * this.pixelScale;
-            this.crumbs.push({
-              x: anchorX + rand(-4, 4),
-              y: anchorY + rand(-3, 3),
-              vx: rand(-16, 16),
-              vy: rand(-20, -6),
-              life: 1,
-              variant: Math.random() < 0.5 ? 0 : 1,
-              rot: rand(0, Math.PI * 2),
-              rotSpeed: rand(-3, 3),
-            });
-          }
-        }
+      if (this.job && this.act === 'idle') this.walkTo(this.spot.x, this.spot.y);
+      const n = Math.max(1, Math.ceil(dt / 0.009));
+      for (let i = 0; i < n; i++) this.tick(dt / n);
+    }
 
-        if (progress >= 1) {
-          if (!friend) befriend(this);
-          this.state = 'wander';
-          this.hopPhase = 'resting';
-          this.restTimer = rand(0.2, 1.2);
-          this.pickTarget();
-        }
-        return;
+    tick(dt) {
+      const s = this.s, p = this.pose;
+      this.t += dt;
+      this.at += dt;
+      const t = this.t;
+      let by = 0, pitch = 0, stretch = 0, head = 0, hy = 0, tail = 0, tip = 0, ears = 0, arm = 0, happy = 0, want = 0, mouth = 0;
+      const feet = { BN: [0, 0, 0], BF: [0, 0, 0], FN: [0, 0, 0], FF: [0, 0, 0] };
+
+      if (this.act === 'idle') {
+        if (!this.bubble) this.rest -= dt;
+        if (this.rest <= 0) this.wander();
       }
 
-      switch (this.hopPhase) {
-        case 'resting':
-          if (this.bubble && !this.approaching) break;
-          this.restTimer -= dt;
-          if (this.restTimer <= 0) this.startHop();
-          break;
-
-        case 'crouch':
-          this.phaseTimer += dt;
-          if (this.phaseTimer >= CROUCH_DURATION) {
-            this.hopPhase = 'air';
-            this.phaseTimer = 0;
-          }
-          break;
-
-        case 'air': {
-          this.phaseTimer += dt;
-          const t = Math.min(1, this.phaseTimer / AIR_DURATION);
-          this.x = this.hopStart.x + (this.hopEnd.x - this.hopStart.x) * t;
-          this.y = this.hopStart.y + (this.hopEnd.y - this.hopStart.y) * t;
-          if (this.phaseTimer >= AIR_DURATION) {
-            this.x = this.hopEnd.x;
-            this.y = this.hopEnd.y;
-            this.hopPhase = 'land';
-            this.phaseTimer = 0;
-          }
-          break;
+      if (this.act === 'walk') {
+        if (this.goal) {
+          const dx = this.goal.x - this.x, far = Math.hypot(dx, this.goal.y - this.y);
+          const way = Math.sign(dx) || this.dir;
+          if (Math.abs(dx) > 6 && way !== this.dir && !this.turn) this.flip(way);
+          want = clamp(far / (75 * this.scale) + 0.12, 0, 1);
+          if (far < 3) this.arrive();
+        } else want = 1;
+        if (this.turn) want *= 0.25;
+      }
+      this.gait += (want - this.gait) * (1 - Math.exp(-dt * (want > this.gait ? 4.5 : 7)));
+      if (this.gait < 0.004) this.gait = 0;
+      const g = this.gait;
+      if (g) {
+        const stride = 62, duty = 0.62, beat = 1.55 * this.hurry;
+        this.phase = (this.phase + dt * beat) % 1;
+        const go = (beat * stride * g) / duty;
+        if (this.goal) {
+          const dx = this.goal.x - this.x, dy = this.goal.y - this.y, d = Math.hypot(dx, dy) || 1;
+          const far = Math.min(go * dt * this.pixelScale, d);
+          this.x += (dx / d) * far;
+          this.y += (dy / d) * far;
         }
-
-        case 'land':
-          this.phaseTimer += dt;
-          if (this.phaseTimer >= LAND_DURATION) {
-            const dist = Math.hypot(this.tx - this.x, this.ty - this.y);
-            if (dist < 6) {
-              this.hopPhase = 'resting';
-              this.restTimer = rand(0.6, 2.5);
-              this.approaching = false;
-              this.pickTarget();
-            } else {
-              this.hopPhase = 'resting';
-              this.restTimer = rand(0.15, 0.45);
-            }
+        for (const [leg, off] of [['BN', 0], ['FN', 0.27], ['BF', 0.5], ['FF', 0.77]]) {
+          const q = (this.phase + off) % 1;
+          if (q < duty) feet[leg] = [stride * (0.5 - q / duty) * g, 0, 0];
+          else {
+            const u = (q - duty) / (1 - duty), lift = Math.sin(Math.PI * Math.pow(u, 0.85));
+            feet[leg] = [stride * (smooth(u) - 0.5) * g, -19 * lift * g, lerp(0.42, -0.22, u) * Math.sin(Math.PI * u) * g];
           }
-          break;
+        }
+        const a = this.phase * Math.PI * 2;
+        by += (3 + 3.2 * Math.cos(a * 2 + 0.6)) * g;
+        pitch += 0.016 * Math.sin(a + 0.5) * g;
+        head += 0.022 * Math.sin(a - 0.5) * g;
+        hy += 2.6 * Math.cos(a * 2 - 0.9) * g;
+        tail += (0.05 + 0.075 * Math.sin(a - 0.4)) * g;
+        tip += 0.17 * Math.sin(a - 1.5) * g;
+      }
+
+      let height = 0;
+      if (this.act === 'hop') {
+        const ready = 0.3, air = 0.6, settle = 0.42, a = this.at;
+        if (a < ready) {
+          const u = smooth(a / ready);
+          by += 38 * u; pitch += 0.05 * u; ears += 0.24 * u; tail -= 0.16 * u; head += 0.03 * u; stretch -= 0.05 * u;
+        } else if (a < ready + air) {
+          const u = (a - ready) / air, v = 1 - 2 * u;
+          height = 86 * 4 * u * (1 - u);
+          this.x += (HOP * this.pixelScale * this.dir * dt) / air;
+          pitch += -0.15 * v; stretch += 0.05 * Math.abs(v); ears += 0.2 * v; tail += -0.3 * v; tip += -0.34 * v; head += 0.08 * v; by -= 5;
+          const tuck = Math.sin(Math.PI * u), fold = step(0, 0.25, u) * (1 - step(0.75, 1, u));
+          feet.FF = [26 * tuck, -20 * fold, -0.34 * fold];
+          feet.FN = [22 * tuck, -24 * fold, -0.3 * fold];
+          const trail = step(0, 0.2, u) * (1 - step(0.45, 0.95, u));
+          feet.BN = [-30 * trail + 6 * fold, 2 - 12 * fold, 0.62 * trail];
+          feet.BF = [-26 * trail + 6 * fold, 2 - 14 * fold, 0.55 * trail];
+        } else {
+          if (!this.landed) {
+            this.landed = true;
+            s.by.vel += 430; s.stretch.vel -= 0.75; s.hy.vel += 190; s.head.vel += 0.5; s.tip.vel += 1.8;
+          }
+          if (a > ready + air + settle) {
+            this.settle(rand(0.8, 3));
+          }
+        }
+      }
+      this.height = height;
+
+      if (this.act === 'eat') {
+        const a = this.at, bites = 6, first = 0.7, every = 0.5, end = first + bites * every;
+        if (a < end + 0.15) {
+          arm = 1;
+          ears += 0.05;
+          const u = (a - first) / every, i = Math.floor(u), f = u - i;
+          if (u >= 0 && i < bites) {
+            const nib = Math.sin(Math.PI * clamp(f / 0.42, 0, 1));
+            mouth = nib;
+            p.eaten = (i + step(0.16, 0.3, f)) / 7;
+            hy += 9 * nib + (f > 0.42 ? 2.6 * Math.sin((f - 0.42) * 32) : 0);
+            mouth += f > 0.42 ? 0.16 * (1 + Math.sin((f - 0.42) * 32)) : 0;
+            this.ay = -13 * nib;
+            this.nib = nib;
+            happy = i > 0 || f > 0.4 ? 1 : 0;
+            this.dropCrumbs(i, f);
+          } else {
+            p.eaten = u < 0 ? 0 : 1;
+            this.ay = 0;
+            happy = u < 0 ? 0 : 1;
+          }
+          tail += 0.09 * Math.sin(t * 5.2);
+          tip += 0.2 * Math.sin(t * 5.2 - 1);
+        } else {
+          happy = a < end + 1.3 ? 1 : 0;
+          tail += 0.14 * Math.sin(t * 7);
+          tip += 0.26 * Math.sin(t * 7 - 1);
+          if (a > end + 1.2) {
+            if (!friend) befriend(this);
+            this.settle(rand(0.4, 1.6));
+          }
+        }
+      } else p.eaten = 0;
+
+      if (this.act === 'pick') {
+        const u = Math.sin(Math.PI * clamp(this.at / 0.62, 0, 1));
+        by += 34 * u; head += 0.24 * u; hy += 30 * u; pitch += 0.05 * u; tail -= 0.12 * u; ears += 0.1 * u;
+        if (this.at > 0.34 && this.job) {
+          this.job.gone = true;
+          this.job = null;
+        }
+        if (this.at > 0.46) this.startEating();
+      }
+
+      const calm = 1 - Math.min(1, g * 1.5);
+      const breath = Math.sin(t * 2.1);
+      by += -1.6 * breath * calm;
+      hy += -1.3 * Math.sin(t * 2.1 - 0.7) * calm;
+      tail += (0.045 * Math.sin(t * 0.9) + 0.02 * Math.sin(t * 1.7 + 2)) * calm;
+      tip += (0.13 * Math.sin(t * 0.9 - 1.1) + 0.05 * Math.sin(t * 2.3)) * calm;
+
+      this.peek -= dt;
+      const eye = this.job ? [this.job.x, this.job.by] : cookieInHand && hasMouse && this.act !== 'eat' && Math.hypot(mouseX - this.x, mouseY - this.y + 60 * this.scale) < 230 ? [mouseX, mouseY] : null;
+      if (eye) {
+        const reach = 90 * this.scale;
+        this.look = [clamp(((eye[0] - this.x) * this.face) / reach, -1, 1) * 12, clamp((eye[1] - this.y + 62 * this.scale) / reach, -1, 1) * 8];
+        this.peek = 0.6;
+      } else if (this.peek <= 0) {
+        this.peek = rand(1.1, 3.4);
+        const far = this.act === 'walk' || this.act === 'eat' ? 0.3 : 1;
+        this.look = Math.random() < 0.35 ? [0, 0] : [rand(-13, 11) * far, rand(-6, 6) * far];
+      }
+      head += this.look[1] * 0.004 + this.look[0] * 0.0022;
+
+      if (this.turn) {
+        const u = (this.turn.t += dt) / 0.44, w = smooth(clamp(u, 0, 1));
+        this.face = this.turn.from * Math.cos(Math.PI * w);
+        this.look = [0, 0];
+        by += 9 * Math.sin(Math.PI * w);
+        if (u >= 1) { this.face = this.dir = -this.turn.from; this.turn = null; }
+      }
+
+      Object.assign(s.by, { to: by }); s.pitch.to = pitch; s.stretch.to = stretch; s.head.to = head; s.hy.to = hy;
+      s.lx.to = this.look[0]; s.ly.to = this.look[1]; s.tail.to = tail; s.tip.to = tip; s.ears.to = ears; s.arm.to = arm; s.happy.to = happy;
+      for (const q of Object.values(s)) {
+        q.vel += ((q.to - q.v) * q.k - q.vel * q.d) * dt;
+        q.v += q.vel * dt;
+      }
+
+      this.blink -= dt;
+      this.blinkT += dt;
+      if (this.blink <= 0) { this.blinkT = 0; this.blink = Math.random() < 0.18 ? 0.3 : rand(1.8, 5); }
+      const b = this.blinkT;
+      p.open = b < 0.07 ? 1 - smooth(b / 0.07) : b < 0.11 ? 0 : b < 0.24 ? smooth((b - 0.11) / 0.13) : 1;
+
+      const tw = this.twitch;
+      tw[0] += dt; tw[1] += dt; tw[2] -= dt;
+      if (tw[2] <= 0) { tw[Math.random() < 0.5 ? 0 : 1] = 0; tw[2] = rand(2.5, 7); }
+      const flick = (q) => (q < 0.36 ? 0.24 * Math.sin((q / 0.36) * Math.PI * 3) * (1 - q / 0.36) : 0);
+
+      this.hatWait = Math.max(0, this.hatWait - dt);
+      if (!this.hatWait) this.hatPop = Math.min(1, this.hatPop + dt * 2.6);
+      const hp = this.hatPop - 1;
+      p.hat = this.isFriend ? 1 + hp * hp * (2.7 * hp + 1.7) : 0;
+      p.hatUp = Math.max(0, this.height * 0.1 * (this.at > 0.6 ? 1 : 0));
+
+      p.by = s.by.v;
+      p.pitch = s.pitch.v;
+      p.sy = 1 + s.stretch.v + 0.006 * breath * calm;
+      p.sx = 1 - s.stretch.v * 0.6;
+      p.head = s.head.v;
+      p.hy = s.hy.v;
+      p.hx = s.lx.v * 0.35;
+      p.lx = s.lx.v;
+      p.ly = s.ly.v;
+      p.tail = s.tail.v;
+      p.tip = s.tip.v;
+      p.earL = -s.ears.v + flick(tw[0]);
+      p.earR = s.ears.v - flick(tw[1]);
+      p.arm = clamp(s.arm.v, 0, 1);
+      p.happy = clamp(s.happy.v, 0, 1);
+      p.mouth = clamp(mouth, 0, 1);
+      p.sniff = calm * 1.3 * Math.max(0, Math.sin(t * 0.7)) * Math.sin(t * 15);
+      p.ax = 0;
+      p.ay = (this.act === 'eat' ? this.ay || 0 : 0) + (1 - p.arm) * 70;
+      if (p.arm > 0.02 && p.arm <= 0.55) {
+        const u = smooth(p.arm / 0.55);
+        feet.FN = [43 * u, -42 * u, 0];
+      }
+      for (const leg of ['BN', 'BF', 'FN', 'FF']) {
+        for (let i = 0; i < 3; i++) p[leg][i] += (feet[leg][i] - p[leg][i]) * (g > 0.2 ? 1 : 1 - Math.exp(-dt * 26));
       }
     }
+
 
     hitTest(px, py) {
       const cy = this.y - 45 * this.scale;
@@ -741,85 +735,30 @@
     }
 
     draw(ctx) {
-      const s = this.pixelScale;
-      const facing = this.facing;
-      let frameKey;
-      let visualYOffset = 0;
-      let airT = 0;
-
-      if (this.state === 'eating') {
-        frameKey = ['eat1', 'eat2', 'eat3', 'eat4'][this.eatFrameIndex];
-      } else {
-        switch (this.hopPhase) {
-          case 'crouch':
-            frameKey = 'crouch';
-            visualYOffset = 1.5 * this.scale;
-            break;
-          case 'air': {
-            frameKey = 'air';
-            const t = Math.min(1, this.phaseTimer / AIR_DURATION);
-            airT = Math.sin(t * Math.PI);
-            visualYOffset = -airT * 6 * this.scale;
-            break;
-          }
-          case 'land':
-            frameKey = 'land';
-            visualYOffset = 1.5 * this.scale;
-            break;
-          default:
-            frameKey = 'idle';
-            visualYOffset = Math.sin(this.bobPhase * 2) * 1.2 * this.scale;
-        }
-      }
-
-      const img = ASSETS[frameKey];
-      const bbox = BBOXES[frameKey];
-
-      const shrink = 1 - airT * 0.22;
-      const shadowW = Math.max(8, BBOXES.idle.width * s * 0.5 * shrink);
-      const shadowAlpha = 0.16 * (1 - airT * 0.25);
+      const k = this.pixelScale, wide = Math.abs(this.face), side = this.face < 0 ? -1 : 1;
+      const lift = 1 - Math.min(0.45, this.height / 200);
+      this.pose.f = wide;
       ctx.save();
-      ctx.filter = 'blur(1.5px)';
+      ctx.translate(this.x, this.y);
+      ctx.fillStyle = `rgba(50, 42, 20, ${(0.17 * lift).toFixed(3)})`;
       ctx.beginPath();
-      ctx.ellipse(this.x, this.y + 2, shadowW, shadowW * 0.28, 0, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(50, 35, 15, ${shadowAlpha.toFixed(3)})`;
+      ctx.ellipse(-2 * k * this.face, -2 * k, 158 * k * lift * (0.62 + 0.38 * wide), 18 * k * lift, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.scale(k * side, k);
+      ctx.translate(-250, -427 - this.height);
+      render(ctx, this.pose, false);
       ctx.restore();
+    }
 
-      ctx.save();
-      ctx.translate(this.x, this.y + visualYOffset);
-      ctx.scale(s * facing, s);
-      ctx.drawImage(img, -bbox.centerX, -bbox.bottom, img.naturalWidth, img.naturalHeight);
-      if (this.isFriend) {
-        const at = HAT_ANCHOR[frameKey];
-        const p = this.hatPop - 1;
-        const pop = 1 + p * p * (2.7 * p + 1.7);
-        const w = HAT_WIDTH * pop;
-        const h = (w * ASSETS.hat.naturalHeight) / ASSETS.hat.naturalWidth;
-        ctx.translate(at.x - bbox.centerX, at.y - bbox.bottom);
-        ctx.rotate(at.rot);
-        ctx.drawImage(ASSETS.hat, -w / 2, -h, w, h);
-      }
-      ctx.restore();
-
+    drawExtras(ctx) {
       for (const c of this.crumbs) {
-        const crumbImg = c.variant === 0 ? ASSETS.crumb1 : ASSETS.crumb2;
-        const crumbBBox = c.variant === 0 ? BBOXES.crumb1 : BBOXES.crumb2;
-        const diameter = Math.max(6, 16 * this.scale);
-        const crumbScale = diameter / Math.max(crumbBBox.width, 1);
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, c.life);
-        ctx.translate(c.x, c.y);
-        ctx.rotate(c.rot);
-        ctx.drawImage(
-          crumbImg,
-          -crumbBBox.centerX * crumbScale,
-          -crumbBBox.centerY * crumbScale,
-          crumbImg.naturalWidth * crumbScale,
-          crumbImg.naturalHeight * crumbScale
-        );
-        ctx.restore();
+        ctx.globalAlpha = clamp(c.life * 1.6, 0, 1);
+        ctx.fillStyle = c.dark ? '#54341f' : '#c08a45';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+        ctx.fill();
       }
+      ctx.globalAlpha = 1;
 
       for (const h of this.hearts) {
         const [left, top, right, bottom] = HEARTS[h.variant];
@@ -831,7 +770,7 @@
         ctx.translate(h.x, h.y);
         ctx.rotate(h.rot);
         ctx.drawImage(
-          ASSETS.hearts,
+          heartSheet,
           left, top, w, tall,
           (-w / 2) * heartScale, (-tall / 2) * heartScale, w * heartScale, tall * heartScale
         );
@@ -856,8 +795,8 @@
       const w = measure(lines);
       const h = lines.length * lineH + 9;
 
-      const headY = this.y - 429 * this.pixelScale;
-      let cx = clamp(this.x + (326 - BBOXES.idle.centerX) * this.pixelScale * this.facing, left + (w * fit) / 2, right - (w * fit) / 2);
+      const headY = this.y - (this.isFriend ? 412 : 392) * this.pixelScale;
+      let cx = clamp(this.x + 76 * this.pixelScale * this.facing, left + (w * fit) / 2, right - (w * fit) / 2);
       let bottom = headY - 10;
       const underCard = this.x >= cardBox.left && this.x <= cardBox.right && this.y > cardBox.bottom && bottom - h < cardBox.bottom;
       const beside = underCard || bottom - h < 4;
@@ -900,6 +839,85 @@
 
   let raccoons = [];
 
+  // cookies dropped in the grass
+  let dropped = [];
+
+  function dropCookie(x, y) {
+    if (dropped.length >= 6) return false;
+    const by = clamp(y + 14, 84, H - 5);
+    const c = { x: clamp(x, 16, W - 16), by, from: by - y, t: 0, fall: true, eater: null, spin: rand(-0.5, 0.5), roll: null };
+    const to = openGrass(c);
+    if (to !== c.x) c.roll = { from: c.x, to, time: 0.35 + Math.abs(to - c.x) / 330 };
+    dropped.push(c);
+    return true;
+  }
+
+  // a cookie nobody could stand next to rolls out to the side
+  function openGrass(c) {
+    const free = (x) => [1, -1].some((side) => {
+      const sx = x - side * 38;
+      return x > 16 && x < W - 16 && sx > 30 && sx < W - 30 && !overlapsCard(sx, clamp(c.by + 2, 80, H - 4), 0.82, 4);
+    });
+    for (let d = 0; d < W; d += 6) {
+      if (free(c.x + d)) return c.x + d;
+      if (free(c.x - d)) return c.x - d;
+    }
+    return c.x;
+  }
+
+  function standBy(r, c) {
+    const reach = 46 * r.scale, first = r.x <= c.x ? 1 : -1;
+    for (const side of [first, -first]) {
+      const x = c.x - side * reach, y = clamp(c.by + 2, 80, H - 4);
+      if (x < 34 * r.scale || x > W - 34 * r.scale || overlapsCard(x, y, r.scale) || pathHitsCard(r.x, r.y, x, y, r.scale)) continue;
+      return { x, y, side };
+    }
+    return null;
+  }
+
+  function tendCookies(dt) {
+    for (const c of dropped) {
+      c.t += dt;
+      if (c.roll) {
+        const u = clamp((c.t - 0.3) / c.roll.time, 0, 1), x = c.roll.from + (c.roll.to - c.roll.from) * (1 - (1 - u) ** 2);
+        c.spin += (x - c.x) / 11.5;
+        c.x = x;
+        if (u < 1) continue;
+        c.roll = null;
+      }
+      if (c.eater && (c.eater.job !== c || !raccoons.includes(c.eater))) c.eater = null;
+      if (!c.eater && c.t > 0.3) {
+        const near = raccoons.filter((r) => !r.job && r.act !== 'eat').sort((a, b) => Math.hypot(a.x - c.x, a.y - c.by) - Math.hypot(b.x - c.x, b.y - c.by));
+        for (const r of near) {
+          const spot = standBy(r, c);
+          if (!spot) continue;
+          c.eater = r;
+          r.fetch(c, spot);
+          break;
+        }
+      }
+    }
+    dropped = dropped.filter((c) => !c.gone && (c.eater || c.t < 30));
+  }
+
+  function drawDropped(ctx, c) {
+    const R = 11.5, t = c.t;
+    let up = 0;
+    if (t < 0.22) up = c.from * (1 - (t / 0.22) ** 2);
+    else if (t < 0.44) up = 7 * Math.sin((Math.PI * (t - 0.22)) / 0.22);
+    else if (t < 0.56) up = 2 * Math.sin((Math.PI * (t - 0.44)) / 0.12);
+    ctx.save();
+    if (!c.eater) ctx.globalAlpha = clamp(30 - t, 0, 1);
+    ctx.fillStyle = 'rgba(50, 42, 20, 0.18)';
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.by, R * 0.95, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.translate(c.x, c.by - R + 1 - up);
+    ctx.rotate(c.spin);
+    cookie(ctx, 0, 0, R, 0);
+    ctx.restore();
+  }
+
   function initRaccoons(savedList) {
     raccoons = [];
     if (savedList && savedList.length) {
@@ -919,16 +937,20 @@
   // cookie cursor
 
   let mouseX = W / 2, mouseY = H / 2;
+  let mouseVX = 0;
   let hasMouse = false;
   let mouseInWindow = false;
+  let cookieInHand = false;
 
   function updateCursorVisibility(overCard) {
-    cursorEl.classList.toggle('hidden', !mouseInWindow || overCard);
+    cookieInHand = mouseInWindow && !overCard;
+    cursorEl.classList.toggle('hidden', !cookieInHand);
   }
 
   const touchOnly = !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
   let lastTouch = -1e9;
   if (touchOnly) cursorEl.style.display = 'none';
+  cursorEl.classList.add('hidden');
 
   function onPointerMove(e) {
     // ignore the fake mousemove after a tap
@@ -937,6 +959,7 @@
       hasMouse = false;
       return;
     }
+    if (hasMouse) mouseVX += (e.clientX - mouseX) * 12;
     mouseX = e.clientX;
     mouseY = e.clientY;
     hasMouse = true;
@@ -955,20 +978,47 @@
     updateCursorVisibility(false);
   });
 
-  function pulseCursor() {
+  const cursorArt = document.createElement('canvas');
+  cursorArt.width = cursorArt.height = 38 * DPR;
+  const cg = cursorArt.getContext('2d');
+  cg.scale(DPR, DPR);
+  cookie(cg, 19, 19, 16.5, 0);
+  cursorEl.querySelector('.cookie-visual').appendChild(cursorArt);
+
+  let pulseTimer = null;
+  function pulseCursor(ms) {
+    clearTimeout(pulseTimer);
     cursorEl.classList.add('pulse');
-    setTimeout(() => cursorEl.classList.remove('pulse'), 220);
+    pulseTimer = setTimeout(() => cursorEl.classList.remove('pulse'), ms);
   }
 
-  document.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' || raccoonsHidden) return;
-    lastTouch = performance.now();
-    if (e.target.closest && e.target.closest('.card, .toast, .playground, a, button')) return;
-    const hit = raccoons.find((r) => r.state !== 'eating' && (r.hitTest(e.clientX, e.clientY) || r.hitTest(e.clientX, e.clientY - 18 * r.scale)));
-    if (hit) {
-      hit.startEating();
+  const onGrass = (e) => !raccoonsHidden && !covered && heartSheet && !(e.target.closest && e.target.closest('.card, .toast, .playground, a, button'));
+
+  document.addEventListener('click', (e) => {
+    if (touchOnly || e.button !== 0 || performance.now() - lastTouch < 800 || !onGrass(e)) return;
+    if (dropCookie(e.clientX, e.clientY)) {
+      pulseCursor(420);
       dismissHint();
     }
+  });
+
+  let tap = null;
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    lastTouch = performance.now();
+    tap = onGrass(e) ? { x: e.clientX, y: e.clientY, at: lastTouch } : null;
+  });
+  document.addEventListener('pointercancel', () => { tap = null; });
+  document.addEventListener('pointerup', (e) => {
+    if (!tap || e.pointerType === 'mouse') return;
+    lastTouch = performance.now();
+    const still = Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && lastTouch - tap.at < 500;
+    tap = null;
+    if (!still) return;
+    const hit = raccoons.find((r) => r.act !== 'eat' && (r.hitTest(e.clientX, e.clientY) || r.hitTest(e.clientX, e.clientY - 18 * r.scale)));
+    if (hit) hit.startEating();
+    else dropCookie(e.clientX, e.clientY);
+    dismissHint();
   });
 
   const HIDDEN_KEY = 'nick-raccoons-hidden';
@@ -1002,7 +1052,7 @@
     document.documentElement.classList.toggle('raccoons-hidden', raccoonsHidden);
     const btn = cardEl && cardEl.querySelector('.raccoon-toggle');
     if (btn) btn.textContent = raccoonsHidden ? 'bring back raccoons' : 'hide raccoons';
-    if (ASSETS) runScene();
+    if (heartSheet) runScene();
   }
 
   const HINT_KEY = 'nick-feed-hint-seen';
@@ -1030,7 +1080,7 @@
     hintEl.setAttribute('role', 'status');
     hintEl.innerHTML =
       '<button class="toast-x" type="button" aria-label="close">×</button>' +
-      '<p>' + (touchOnly ? 'psst, tap a raccoon to feed it a cookie.' : 'psst, that cookie is for the raccoons: move it over one to feed it.') + '</p>' +
+      '<p>' + (touchOnly ? 'psst, tap a raccoon to feed it a cookie, or tap the grass to drop one.' : 'psst, that cookie is for the raccoons: move it over one to feed it, or click to drop it in the grass.') + '</p>' +
       '<p class="toast-fine">just on this website, please! real raccoons shouldn\'t eat human food: urban raccoons that did were heavier and had higher blood sugar.</p>';
     hintEl.querySelector('.toast-x').addEventListener('click', dismissHint);
     document.body.appendChild(hintEl);
@@ -1053,12 +1103,13 @@
   function drawMeadow(list) {
     ctx.clearRect(0, 0, W, H);
     if (sceneryBack && sceneryBack.width && sceneryBack.height) ctx.drawImage(sceneryBack, 0, 0, W, H);
-    let si = 0;
-    for (const r of list.slice().sort((a, b) => a.y - b.y)) {
-      while (si < sceneryFront.length && sceneryFront[si].by <= r.y) drawScenery(ctx, sceneryFront[si++]);
-      r.draw(ctx);
+    const things = [...sceneryFront, ...(raccoonsHidden ? [] : dropped), ...list].sort((a, b) => (a.by || a.y) - (b.by || b.y));
+    for (const it of things) {
+      if (it.art) drawScenery(ctx, it);
+      else if (it.fall) drawDropped(ctx, it);
+      else it.draw(ctx);
     }
-    while (si < sceneryFront.length) drawScenery(ctx, sceneryFront[si++]);
+    for (const r of list) r.drawExtras(ctx);
     for (const r of list) r.drawBubble(ctx);
   }
 
@@ -1077,16 +1128,22 @@
     let fedSomeone = false;
     for (const r of raccoons) {
       r.update(dt);
-      if (hasMouse && r.state !== 'eating' && r.hitTest(mouseX, mouseY)) {
+      const touching = cookieInHand && hasMouse && r.hitTest(mouseX, mouseY);
+      if (!touching) r.full = false;
+      else if (!r.full && r.act !== 'eat') {
         r.startEating();
+        r.full = true;
         fedSomeone = true;
       }
     }
     if (fedSomeone) {
-      pulseCursor();
+      pulseCursor(1300);
       dismissHint();
     }
 
+    tendCookies(dt);
+    swayPlants(dt, now);
+    mouseVX *= Math.exp(-dt * 9);
     drawMeadow(raccoons);
     frameId = requestAnimationFrame(frame);
   }
@@ -1095,9 +1152,25 @@
   window.addEventListener('resize', () => {
     if (!window.innerWidth || !window.innerHeight) return;
     resize();
-    for (const r of raccoons) r.evict();
+    for (const r of raccoons) {
+      const x = clamp(r.x, 60 * r.scale, W - 60 * r.scale), y = clamp(r.y, 84, H - 8);
+      if (r.act !== 'eat' && (x !== r.x || y !== r.y)) r.settle(rand(0.2, 0.8));
+      const was = r.x + r.y;
+      r.x = x;
+      r.y = y;
+      r.evict();
+      if (r.x + r.y !== was) r.bumped = true;
+    }
+    for (const c of dropped) c.gone = c.x > W || c.by > H;
     clearTimeout(relayoutTimer);
-    relayoutTimer = setTimeout(layoutScenery, 150);
+    relayoutTimer = setTimeout(() => {
+      relayoutTimer = null;
+      layoutScenery();
+      for (const r of raccoons) {
+        if (r.bumped && r.act !== 'eat' && tooCloseToOthers(r.x, r.y, 85, r)) r.place();
+        r.bumped = false;
+      }
+    }, 150);
   });
 
   function balanceSides() {
@@ -1121,11 +1194,7 @@
         placed = true;
       }
       if (placed) {
-        r.hopStart = { x: r.x, y: r.y };
-        r.hopEnd = { x: r.x, y: r.y };
-        r.hopPhase = 'resting';
-        r.restTimer = rand(0.2, 0.8);
-        r.pickTarget();
+        r.settle(rand(0.2, 0.8));
       }
     }
   }
@@ -1189,7 +1258,7 @@
   document.addEventListener('playground:uncovered', () => {
     if (!covered) return;
     covered = false;
-    if (!ASSETS) return;
+    if (!heartSheet) return;
     runScene();
     setTimeout(showHint, 1800);
     setTimeout(greet, 1500);
@@ -1252,19 +1321,23 @@
     swapPage(location.href, false).catch(() => location.reload());
   });
 
-  const STATE_KEY = 'nick-meadow-state-v1';
+  const STATE_KEY = 'nick-meadow-state-v3';
 
   function saveState() {
     saveFriend();
-    if (!ASSETS) return;
+    if (!heartSheet) return;
     try {
+      if (relayoutTimer) {
+        sessionStorage.removeItem(STATE_KEY);
+        return;
+      }
       sessionStorage.setItem(
         STATE_KEY,
         JSON.stringify({
           W,
           H,
-          raccoons: raccoons.map((r) => ({ x: r.x, y: r.y, scale: r.scale, facing: r.facing, tx: r.tx, ty: r.ty, hopDistance: r.hopDistance, friend: r.isFriend })),
-          scenery: sceneryItems.map((i) => ({ name: i.name, x: i.x, by: i.by, w: i.w, h: i.h, flip: i.flip })),
+          raccoons: raccoons.map((r) => ({ x: r.x, y: r.y, scale: r.scale, facing: r.facing, friend: r.isFriend })),
+          scenery: sceneryItems.map((i) => ({ name: i.name, seed: i.seed, px: i.px, x: i.x, by: i.by, flip: i.flip })),
         })
       );
     } catch (err) {
@@ -1298,28 +1371,27 @@
       return;
     }
     addRaccoonToggle();
-    Promise.all([loadAssets(), loadScenery()])
-      .then(([{ assets, bboxes }]) => {
-        ASSETS = assets;
-        BBOXES = bboxes;
+    loadImage('assets/hearts.png')
+      .then((img) => {
+        heartSheet = img;
         const saved = loadState();
         const sameSize = saved && Math.abs(saved.W - W) < 2 && Math.abs(saved.H - H) < 2;
         if (sameSize && saved.scenery && saved.scenery.length) {
           sceneryItems = saved.scenery
-            .filter((sv) => SCENERY_IMAGES[sv.name])
-            .map((sv) => makeItem(sv.name, sv.x, sv.by, sv.w, sv.h, sv.flip));
+            .filter((sv) => PLANTS[sv.name.split(':')[0]])
+            .map((sv) => makeItem(sv.name, sv.seed, sv.px, sv.x, sv.by, sv.flip));
           rebuildSceneryLayers();
         } else {
           layoutScenery();
         }
-        initRaccoons(saved && saved.raccoons);
+        initRaccoons(sameSize && saved.raccoons);
         balanceSides();
         runScene();
         setTimeout(showHint, 1800);
         setTimeout(greet, 1500);
       })
       .catch((err) => {
-        console.error('raccoons.js: failed to load sprite assets — check that the assets/ folder is next to this page.', err);
+        console.error('raccoons.js: could not load assets/hearts.png', err);
       });
   }
 
