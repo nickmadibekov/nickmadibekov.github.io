@@ -1145,7 +1145,18 @@
   // switch tabs without reloading
   const canSwapPages = location.protocol === 'http:' || location.protocol === 'https:';
 
-  const pageOf = (u) => u.pathname.replace(/\/$/, '/index.html');
+  // no .html in addresses on the site, but the files need it anywhere else
+  const online = location.hostname === 'nick.science';
+  const pageOf = (u) => {
+    const name = u.pathname.replace(/\.html$/, '').replace(/\/index$/, '/');
+    return online ? name : name.replace(/\/$/, '/index') + '.html';
+  };
+  if (online && pageOf(location) !== location.pathname) history.replaceState(history.state, '', pageOf(location) + location.search + location.hash);
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href]:not([href^="#"])');
+    if (a && a.protocol === location.protocol && a.host === location.host && /\/[\w-]*(\.html)?$/.test(a.pathname)) a.pathname = pageOf(a);
+  }, true);
+
   const inPlayground = () => /\/(playground|the-cookie-you-didnt-pick)(\.html)?$/.test(location.pathname);
   let cardPage = pageOf(location);
   let started = false;
@@ -1314,6 +1325,6 @@
 
   if (covered && canSwapPages) {
     const from = history.state && history.state.playground && history.state.playground.from;
-    swapPage(from || 'index.html', false).catch(() => {}).then(start);
+    swapPage(from || pageOf({ pathname: '/' }), false).catch(() => {}).then(start);
   } else start();
 })();

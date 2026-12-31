@@ -4,7 +4,9 @@
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   const served = location.protocol === 'http:' || location.protocol === 'https:';
   const local = served && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  const LIST = 'playground.html';
+  const online = location.hostname === 'nick.science';
+  const LIST = online ? 'playground' : 'playground.html';
+  const HOME = online ? './' : 'index.html';
   const ESSAYS = ['the-cookie-you-didnt-pick'];
   const NAME = 'Cognitive Playground';
 
@@ -933,13 +935,13 @@
 
   function count() {
     try {
-      window.goatcounter.count({ path: '/' + (ESSAYS.includes(view) ? view + '.html' : LIST + (view ? '#' + view : '')), title: document.title, referrer: '' });
+      window.goatcounter.count({ path: '/' + (ESSAYS.includes(view) ? view : 'playground' + (view ? '#' + view : '')), title: document.title, referrer: '' });
     } catch (err) {
     }
   }
 
   // history
-  const mine = () => (history.state && history.state.playground) || { depth: 0, from: 'index.html', list: false };
+  const mine = () => (history.state && history.state.playground) || { depth: 0, from: HOME, list: false };
 
   function go(url) {
     const inside = isPlayground(location);
@@ -952,11 +954,11 @@
   }
 
   function leave() {
-    if (!served) { location.href = 'index.html'; return; }
+    if (!served) { location.href = HOME; return; }
     const { depth } = mine();
     if (depth) { history.go(-depth); return; }
     const under = window.meadow && window.meadow.page;
-    history.pushState({}, '', under && !isPlayground({ pathname: under }) ? under : 'index.html');
+    history.pushState({}, '', under && !isPlayground({ pathname: under }) ? under : HOME);
     sync();
   }
 
