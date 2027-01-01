@@ -1,7 +1,7 @@
 (() => {
   const { newPose, face, paint, inked, fill, line, hatch, clamp } = Drawings;
   const canvas = document.getElementById('culprit'), ctx = canvas.getContext('2d');
-  const WIDE = 230, TALL = 236, VIEW = [131, 20, 360, 370];
+  const WIDE = 170, TALL = 175, VIEW = [131, 20, 360, 370];
   const dpr = Math.min(3, Math.max(2, devicePixelRatio || 1));
   canvas.width = WIDE * dpr;
   canvas.height = TALL * dpr;

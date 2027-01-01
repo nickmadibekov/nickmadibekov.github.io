@@ -94,14 +94,15 @@
     ctx.rect(0, -200, 700, RIM + 200);
     ctx.clip();
     ctx.save();
-    ctx.translate(lerp(370, 462, s.pop), lerp(390, 190, s.pop));
-    ctx.rotate(lerp(-0.2, 0.12, s.pop));
-    if (s.pop > 0.02) paint(ctx, note);
-    ctx.restore();
     ctx.translate(311, 283 + lerp(60, 4, s.up));
     ctx.scale(0.88, 0.88);
     ctx.translate(-311, -283);
     face(ctx, pose);
+    ctx.restore();
+    ctx.translate(lerp(390, 470, s.pop), lerp(400, 186, s.pop));
+    ctx.rotate(lerp(-0.2, 0.12, s.pop));
+    ctx.scale(1.15, 1.15);
+    if (s.pop > 0.02) paint(ctx, note);
     ctx.restore();
     paint(ctx, can);
     paint(ctx, grip);
@@ -203,15 +204,15 @@
     const said = document.createElement('span');
     said.className = 'copied';
     said.setAttribute('role', 'status');
-    a.append(said);
+    a.querySelector('.word').after(said);
     let gone = 0;
     a.addEventListener('click', () => {
       if (!navigator.clipboard) return;
       navigator.clipboard.writeText(a.href.replace('mailto:', '')).then(() => {
-        said.textContent = 'copied!';
-        said.classList.add('in');
+        said.textContent = 'copied';
+        a.classList.add('said');
         clearTimeout(gone);
-        gone = setTimeout(() => said.classList.remove('in'), 1800);
+        gone = setTimeout(() => a.classList.remove('said'), 1700);
       }, () => {});
     });
   }

@@ -206,6 +206,7 @@ a:hover {
 }
 
 .links.drawn .word {
+  display: inline-block;
   text-decoration: underline;
 }
 
@@ -218,25 +219,28 @@ a:hover {
 
 .links .copied {
   position: absolute;
-  left: 66%;
-  top: 50%;
-  padding: 0 8px;
-  border: 2px solid var(--outline);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--ink);
-  font-size: 0.82rem;
-  line-height: 1.5;
+  left: 41px;
+  color: #3f7d5e;
+  font-weight: 700;
   white-space: nowrap;
   opacity: 0;
-  transform: translate(-50%, -50%) scale(0.7);
-  transition: opacity 0.2s, transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+  transform: translateY(7px);
   pointer-events: none;
 }
 
-.links .copied.in {
+.links .word,
+.links .copied {
+  transition: opacity 0.18s ease, transform 0.26s ease;
+}
+
+.links .said .word {
+  opacity: 0;
+  transform: translateY(-7px);
+}
+
+.links .said .copied {
   opacity: 1;
-  transform: translate(-50%, -50%);
+  transform: none;
 }
 
 .tabs {
@@ -725,9 +729,9 @@ a:hover {
 
 #culprit {
   display: block;
-  width: 230px;
-  height: 236px;
-  margin: 0 auto 14px;
+  width: 170px;
+  height: 175px;
+  margin: 0 auto 12px;
 }
 
 .home {
