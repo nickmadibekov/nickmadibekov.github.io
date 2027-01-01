@@ -207,6 +207,7 @@ const Drawings = (() => {
       line('head', 'M 195 134 C 181 108 184 72 200 61 C 220 47 246 58 266 88 M 271 86 C 282 82 292 80 300 79 M 308 77 L 312 66 M 319 77 L 328 66 M 331 77 C 338 77 345 78 352 80 C 368 62 390 46 406 47 C 430 52 430 95 420 120 M 423 127 L 432 123 M 426 136 L 434 137 M 430 145 C 436 160 445 170 455 174 M 448 181 L 456 188 M 451 195 C 452 215 436 238 411 252 M 183 141 L 194 141 M 184 153 L 192 149 M 188 159 C 184 172 177 183 165 190 M 166 203 L 174 196 M 173 209 C 176 230 192 244 212 250'),
     ],
   };
+  PARTS.chin = [line('head', 'M 414 250 C 380 270 345 282 318 283 C 285 281 250 265 209 249')];
   const HAT_AT = [310, 106];
   const TEAL = '#1f7560', TEAL2 = '#175a4a', WOOL = '#fbf0d9', GOLD = '#dba640';
   const HAT = 'M -76 -4 C -79 -26 -76 -42 -64 -54 C -46 -78 46 -78 64 -54 C 76 -42 79 -26 76 -4 C 44 7 -44 7 -76 -4 Z';
@@ -223,10 +224,11 @@ const Drawings = (() => {
     line('hat', HAT.replace(' Z', ''), { width: 6.4 }),
   ];
 
-  for (const part of Object.values(PARTS).flat()) {
-    if (part.kind !== 'line') continue;
-    part.sway = part.lines.map(() => [wave(++seed), wave(++seed)]);
-  }
+  const inked = (parts) => {
+    for (const part of parts) if (part.kind === 'line') part.sway = part.lines.map(() => [wave(++seed), wave(++seed)]);
+    return parts;
+  };
+  inked(Object.values(PARTS).flat());
 
   // bones
 
@@ -254,9 +256,8 @@ const Drawings = (() => {
   }
   const move = {
     torso,
-    still(x, y) {
-      X = x;
-      Y = y;
+    still(x, y, part) {
+      [X, Y] = part && part.to ? part.to(x, y) : [x, y];
     },
     tail(x, y) {
       const t = clamp((338 - y) / 208, 0, 1);
@@ -312,7 +313,7 @@ const Drawings = (() => {
   }
 
   const bufX = new Float32Array(4096), bufY = new Float32Array(4096);
-  function crayon(ctx, part, fine) {
+  function crayon(ctx, part, fine, bold = 1) {
     const go = move[part.bone];
     ctx.lineJoin = ctx.lineCap = 'round';
     part.lines.forEach((pts, li) => {
@@ -327,7 +328,7 @@ const Drawings = (() => {
         : [[0, 0.86, 0.06, 0.05]];
       hairs.forEach(([off, w, cover, wob], hi) => {
         ctx.strokeStyle = brush(ctx, part.color, cover, 30);
-        ctx.lineWidth = part.width * w;
+        ctx.lineWidth = part.width * w * bold;
         ctx.beginPath();
         for (let i = 0; i < n; i++) {
           let x = bufX[i], y = bufY[i];
@@ -451,19 +452,27 @@ const Drawings = (() => {
     ctx.restore();
   }
 
+  function paint(ctx, parts, fine, bold) {
+    for (const part of parts) {
+      if (special[part.kind]) special[part.kind](ctx);
+      else if (part.kind === 'fill') {
+        for (const pts of part.lines) path(ctx, pts, move[part.bone], part);
+        ctx.closePath();
+        ctx.fillStyle = brush(ctx, part.color, 0, 20);
+        ctx.fill();
+      } else crayon(ctx, part, fine, bold);
+    }
+  }
+
+  function face(ctx, pose, fine, bold) {
+    P = pose;
+    paint(ctx, PARTS.head, fine, bold);
+    paint(ctx, PARTS.chin, fine, bold);
+  }
+
   function render(ctx, pose, fine) {
     P = pose;
-    const layer = (name) => {
-      for (const part of PARTS[name]) {
-        if (special[part.kind]) special[part.kind](ctx);
-        else if (part.kind === 'fill') {
-          for (const pts of part.lines) path(ctx, pts, move[part.bone], part);
-          ctx.closePath();
-          ctx.fillStyle = brush(ctx, part.color, 0, 20);
-          ctx.fill();
-        } else crayon(ctx, part, fine);
-      }
-    };
+    const layer = (name) => paint(ctx, PARTS[name], fine);
     layer('tail');
     layer('BF');
     layer('body');
@@ -730,5 +739,5 @@ const Drawings = (() => {
     ctx.restore();
   }
 
-  return { newPose, render, cookie, plant, bake, drawPlant, PLANTS, clamp, lerp, smooth, step, rand };
+  return { newPose, render, face, paint, inked, fill, line, hatch, cookie, plant, bake, drawPlant, PLANTS, clamp, lerp, smooth, step, rand };
 })();

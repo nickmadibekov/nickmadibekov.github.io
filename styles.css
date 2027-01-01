@@ -174,6 +174,58 @@ a:hover {
   color: #a9bd86;
 }
 
+.links.drawn {
+  display: flex;
+  gap: 14px;
+  margin-left: -4px;
+}
+
+.links.drawn .sep {
+  display: none;
+}
+
+.links.drawn a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  text-decoration: none;
+}
+
+.links.drawn .word {
+  text-decoration: underline;
+}
+
+.links.drawn canvas {
+  flex: none;
+  width: 41px;
+  height: 46px;
+  margin: -16px 0 -6px;
+}
+
+.links .copied {
+  position: absolute;
+  left: 66%;
+  top: 50%;
+  padding: 0 8px;
+  border: 2px solid var(--outline);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.7);
+  transition: opacity 0.2s, transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+  pointer-events: none;
+}
+
+.links .copied.in {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;
