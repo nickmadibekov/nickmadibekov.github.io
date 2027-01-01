@@ -89,7 +89,7 @@ window.playgroundEssay = ({ el, sheet, calm, art }) => {
   const TASKS = $$('[data-task]').map((e) => e.dataset.task);
   const GATES = $$('[data-gate]');
   const moments = GATES.filter((e) => !e.dataset.task);
-  const after = $$('.ck-line, h2, .ck-wide, .ck-words figure, .ck-words p, .ck-switches, .ck-aside, .pg-letter, .ck-leave');
+  const after = $$('.ck-line, h2, .ck-wide, .ck-words figure, .ck-words p, .ck-switches, .ck-aside, .pg-letter, .ck-date, .ck-leave');
   const task = (name) => $(`[data-task="${name}"]`);
   const written = new Map($$('[data-task]').map((e) => [e, e.innerHTML]));
   const more = $('.ck-more');

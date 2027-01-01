@@ -432,6 +432,7 @@ path.s[stroke="#1f45b5"] { fill: #1f45b5; }
   cursor: pointer;
 }
 .ck-aside[open] summary { margin-bottom: 8px; }
+.ck-date { margin: 0 0 22px; text-align: center; font-size: 0.95rem; color: var(--ink-soft); }
 
 .ck:not(.playing) .ck-line { margin: 0 0 1.15em; font-size: 1.16rem; line-height: 1.7; text-wrap: pretty; }
 .ck:not(.playing) .pg-art { margin: 2.4rem 0; }
