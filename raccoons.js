@@ -1400,7 +1400,7 @@
       }
     }
     if (fedSomeone) {
-      pulseCursor(1300);
+      pulseCursor(420);
       dismissHint();
     }
 
