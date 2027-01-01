@@ -186,7 +186,7 @@
     const g = sceneryBack.getContext('2d');
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     for (const b of bushes) drawScenery(g, b);
-    if (raccoonsHidden) drawMeadow([]);
+    if (raccoonsHidden && allGone()) drawMeadow([]);
   }
 
   function layoutScenery() {
@@ -294,6 +294,7 @@
       this.goal = null;
       this.job = null;
       this.full = false;
+      this.trot = 0;
       this.hurry = 1;
       this.phase = rand(0, 1);
       this.gait = 0;
@@ -328,6 +329,7 @@
 
     get facing() { return this.dir; }
     get moving() { return this.gait > 0.15 || this.act === 'hop'; }
+    get away() { return this.act === 'flee' || this.act === 'dive' || this.act === 'gone' || this.act === 'climb'; }
 
     settle(rest) {
       this.act = 'idle';
@@ -335,6 +337,71 @@
       this.rest = rest;
       this.goal = null;
       this.hurry = 1;
+      this.behind = false;
+      this.sink = 0;
+    }
+
+    // everyone runs to a bush, or off the page if there isn't one
+    flee() {
+      const from = this.behind ? this.act : '';
+      this.job = null;
+      this.goal = null;
+      this.bubble = null;
+      if (this.act === 'gone' || this.act === 'dive') return;
+      if (from) {
+        this.act = 'gone';
+        return;
+      }
+      this.bush = pickBush(this);
+      const b = this.bush, side = this.x < W / 2 ? -80 : W + 80;
+      this.goal = { x: b ? b.x + rand(-0.2, 0.2) * b.w : side, y: b ? b.by - 1 : this.y };
+      this.act = 'flee';
+      this.at = -rand(0, 0.5);
+      this.hurry = 1.5;
+      const way = Math.sign(this.goal.x - this.x) || this.dir;
+      if (way !== this.dir) {
+        if (this.turn) this.turn = null, this.face = this.dir = way;
+        else this.flip();
+      }
+    }
+
+    comeBack() {
+      if (this.act === 'flee') {
+        this.settle(rand(0.2, 1));
+        return;
+      }
+      this.bush = pickBush(this);
+      const queue = raccoons.filter((o) => o !== this && o.act === 'climb' && o.bush === this.bush).length;
+      this.at = -rand(0, 0.35) - queue * 0.7;
+      this.act = 'climb';
+      this.behind = true;
+      this.sink = 1e3;
+      if (this.bush) {
+        this.x = this.bush.x + rand(-0.2, 0.2) * this.bush.w;
+        this.y = this.bush.by - 1;
+      } else {
+        this.place();
+        const spot = { x: this.x, y: this.y };
+        this.x = this.x < W / 2 ? -60 : W + 60;
+        this.settle(0);
+        this.walkTo(spot.x, spot.y);
+      }
+    }
+
+    // heads for the emptiest spot it can reach
+    leaveBush() {
+      const edge = 58 * this.scale, others = raccoons.filter((o) => o !== this && !(o.away && o.behind));
+      let best = null, most = -Infinity;
+      for (let i = 0; i < 70; i++) {
+        const x = rand(edge, W - edge), y = rand(114 * this.scale, H - 8);
+        if (overlapsCard(x, y, this.scale) || pathHitsCard(this.x, this.y, x, y, this.scale)) continue;
+        const room = Math.min(260, ...others.map((o) => Math.hypot(x - (o.goal || o).x, (y - (o.goal || o).y) * 1.3)));
+        const score = room - Math.hypot(x - this.x, y - this.y) * 0.12;
+        if (score > most) most = score, best = { x, y };
+      }
+      if (!best) return;
+      this.hurry = 1.5;
+      this.walkTo(best.x, best.y);
     }
 
     walkTo(x, y) {
@@ -343,6 +410,12 @@
     }
 
     wander() {
+      if (this.stays) {
+        this.rest = rand(3, 7);
+        const to = rand(44, W - 116);
+        if (Math.abs(to - this.x) > 40) this.walkTo(to, this.y);
+        return;
+      }
       const hopX = this.x + HOP * this.pixelScale * this.dir;
       if (Math.random() < 0.2 && hopX > 58 * this.scale && hopX < W - 58 * this.scale && !pathHitsCard(this.x, this.y, hopX, this.y, this.scale)) {
         this.act = 'hop';
@@ -388,6 +461,7 @@
     flip() { this.turn = { t: 0, from: this.dir }; }
 
     comeCloser() {
+      if (this.stays) return;
       const gap = 62 * this.scale + 8;
       const nx = this.x < cardBox.left ? cardBox.left - gap : this.x > cardBox.right ? cardBox.right + gap : this.x;
       if (nx < 30 * this.scale || nx > W - 30 * this.scale || pathHitsCard(this.x, this.y, nx, this.y, this.scale)) return;
@@ -399,7 +473,7 @@
     }
 
     evict() {
-      if (!overlapsCard(this.x, this.y, this.scale)) return;
+      if (this.away || !overlapsCard(this.x, this.y, this.scale)) return;
       const halfW = 62 * this.scale;
       const h = 112 * this.scale;
       const cands = [
@@ -421,7 +495,8 @@
       if (this.isFriend) {
         friend.cookies++;
         saveFriend();
-        if (!this.bubble) this.say(friend.name, 2.6);
+        if (this.stays) setTimeout(() => { if (!this.bubble) this.say(friend.name, 2.4); }, 2700);
+        else if (!this.bubble) this.say(friend.name, 2.6);
       }
       this.job = null;
       this.goal = null;
@@ -467,6 +542,15 @@
       const dirX = Math.cos(angle);
       const dirY = Math.sin(angle);
       const speed = rand(32, 38);
+      if (this.stays) {
+        // no room above the head, so they float off in front
+        const n = this.heartAngles.length;
+        this.hearts.push({
+          x: this.x + this.dir * (48 + n * 21), y: this.y - 30 - (n % 2) * 13, vx: this.dir * rand(5, 9), vy: -11,
+          life: 1, variant: this.nextHeart(), size, rot: rand(-0.25, 0.25), rotSpeed: rand(-0.2, 0.2), popScale: 0,
+        });
+        return;
+      }
       this.hearts.push({
         x: headCenterX + dirX * startRadius,
         y: headCenterY + dirY * startRadius,
@@ -482,6 +566,7 @@
     }
 
     update(dt) {
+      if (this.act === 'gone') return;
       if (this.bubble) {
         this.bubble.age += dt;
         if (this.bubble.age >= this.bubble.duration) this.bubble = null;
@@ -544,11 +629,22 @@
         } else want = 1;
         if (this.turn) want *= 0.25;
       }
+      if (this.act === 'flee') {
+        const far = Math.hypot(this.goal.x - this.x, this.goal.y - this.y);
+        want = this.at < 0 ? 0 : this.turn ? 0.3 : clamp(far / (110 * this.scale) + 0.35, 0, 1);
+        if (far < 3) {
+          this.act = this.bush ? 'dive' : 'gone';
+          this.at = 0;
+          this.goal = null;
+          want = 0;
+        }
+      }
+      this.trot += ((this.act === 'flee' ? 1 : 0) - this.trot) * (1 - Math.exp(-dt * 4));
       this.gait += (want - this.gait) * (1 - Math.exp(-dt * (want > this.gait ? 4.5 : 7)));
       if (this.gait < 0.004) this.gait = 0;
       const g = this.gait;
       if (g) {
-        const stride = 62, duty = 0.62, beat = 1.55 * this.hurry;
+        const stride = lerp(62, 96, this.trot), duty = lerp(0.62, 0.52, this.trot), beat = 1.55 * this.hurry;
         this.phase = (this.phase + dt * beat) % 1;
         const go = (beat * stride * g) / duty;
         if (this.goal) {
@@ -566,7 +662,8 @@
           }
         }
         const a = this.phase * Math.PI * 2;
-        by += (3 + 3.2 * Math.cos(a * 2 + 0.6)) * g;
+        by += (3 + 3.2 * Math.cos(a * 2 + 0.6)) * g * (1 + 0.9 * this.trot);
+        ears += 0.16 * this.trot * g;
         pitch += 0.016 * Math.sin(a + 0.5) * g;
         head += 0.022 * Math.sin(a - 0.5) * g;
         hy += 2.6 * Math.cos(a * 2 - 0.9) * g;
@@ -575,6 +672,34 @@
       }
 
       let height = 0;
+      const leap = this.bush ? this.bush.h * 0.95 : 0;
+      if (this.act === 'dive') {
+        const a = this.at;
+        pitch += a < 0.34 ? -0.12 * smooth(a / 0.16) : lerp(-0.12, 0.12, smooth((a - 0.34) / 0.2));
+        if (a < 0.34) height = (leap * Math.sin((a / 0.34) * Math.PI * 0.5)) / this.pixelScale;
+        else {
+          const u = (a - 0.34) / 0.44;
+          this.behind = true;
+          this.sink = -leap + (leap + 122 * this.scale) * u * u;
+          if (u >= 1) this.act = 'gone';
+        }
+      } else if (this.act === 'climb') {
+        const a = this.at;
+        if (a > 0 && a < 0.45) this.sink = -leap + (leap + 122 * this.scale) * (1 - a / 0.45) ** 2;
+        else if (a >= 0.45) {
+          const u = (a - 0.45) / 0.34;
+          this.behind = false;
+          this.sink = 0;
+          height = (leap * (1 - u * u)) / this.pixelScale;
+          if (u >= 1) {
+            height = 0;
+            s.by.vel += 430; s.stretch.vel -= 0.75; s.hy.vel += 190;
+            this.settle(rand(1, 3));
+            this.leaveBush();
+          }
+        }
+      }
+      if (this.act === 'gone') this.gait = 0;
       if (this.act === 'hop') {
         const ready = 0.3, air = 0.6, settle = 0.42, a = this.at;
         if (a < ready) {
@@ -739,11 +864,18 @@
       const lift = 1 - Math.min(0.45, this.height / 200);
       this.pose.f = wide;
       ctx.save();
-      ctx.translate(this.x, this.y);
-      ctx.fillStyle = `rgba(50, 42, 20, ${(0.17 * lift).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.ellipse(-2 * k * this.face, -2 * k, 158 * k * lift * (0.62 + 0.38 * wide), 18 * k * lift, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (this.behind) {
+        ctx.beginPath();
+        ctx.rect(this.x - 200, this.y - 400, 400, 394);
+        ctx.clip();
+        ctx.translate(this.x, this.y + this.sink);
+      } else {
+        ctx.translate(this.x, this.y);
+        ctx.fillStyle = `rgba(50, 42, 20, ${(0.17 * lift).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(-2 * k * this.face, -2 * k, 158 * k * lift * (0.62 + 0.38 * wide), 18 * k * lift, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.scale(k * side, k);
       ctx.translate(-250, -427 - this.height);
       render(ctx, this.pose, false);
@@ -839,6 +971,17 @@
 
   let raccoons = [];
 
+  function pickBush(r) {
+    let best = null, least = Infinity;
+    for (const b of sceneryItems) {
+      if (b.kind !== 'bush' || pieceHitsCard(b.x, b.by, b.w, b.h) || pathHitsCard(r.x, r.y, b.x, b.by, r.scale)) continue;
+      const taken = raccoons.filter((o) => o !== r && o.bush === b && o.away).length;
+      const cost = Math.hypot(b.x - r.x, b.by - r.y) + taken * 130;
+      if (cost < least) least = cost, best = b;
+    }
+    return best;
+  }
+
   // cookies dropped in the grass
   let dropped = [];
 
@@ -887,7 +1030,7 @@
       }
       if (c.eater && (c.eater.job !== c || !raccoons.includes(c.eater))) c.eater = null;
       if (!c.eater && c.t > 0.3) {
-        const near = raccoons.filter((r) => !r.job && r.act !== 'eat').sort((a, b) => Math.hypot(a.x - c.x, a.y - c.by) - Math.hypot(b.x - c.x, b.y - c.by));
+        const near = raccoons.filter((r) => !r.job && r.act !== 'eat' && !r.away).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.by) - Math.hypot(b.x - c.x, b.y - c.by));
         for (const r of near) {
           const spot = standBy(r, c);
           if (!spot) continue;
@@ -992,7 +1135,7 @@
     pulseTimer = setTimeout(() => cursorEl.classList.remove('pulse'), ms);
   }
 
-  const onGrass = (e) => !raccoonsHidden && !covered && heartSheet && !(e.target.closest && e.target.closest('.card, .toast, .playground, a, button'));
+  const onGrass = (e) => !perch && !raccoonsHidden && !covered && heartSheet && !(e.target.closest && e.target.closest('.card, .toast, .playground, a, button'));
 
   document.addEventListener('click', (e) => {
     if (touchOnly || e.button !== 0 || performance.now() - lastTouch < 800 || !onGrass(e)) return;
@@ -1015,12 +1158,13 @@
     const still = Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && lastTouch - tap.at < 500;
     tap = null;
     if (!still) return;
-    const hit = raccoons.find((r) => r.act !== 'eat' && (r.hitTest(e.clientX, e.clientY) || r.hitTest(e.clientX, e.clientY - 18 * r.scale)));
+    const hit = raccoons.find((r) => r.act !== 'eat' && !r.away && (r.hitTest(e.clientX, e.clientY) || r.hitTest(e.clientX, e.clientY - 18 * r.scale)));
     if (hit) hit.startEating();
     else dropCookie(e.clientX, e.clientY);
     dismissHint();
   });
 
+  const calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const HIDDEN_KEY = 'nick-raccoons-hidden';
   let raccoonsHidden = false;
   try {
@@ -1038,11 +1182,17 @@
         localStorage.setItem(HIDDEN_KEY, raccoonsHidden ? '1' : '0');
       } catch (err) {
       }
+      dropped = [];
+      for (const r of raccoons) {
+        if (!raccoonsHidden) r.comeBack();
+        else if (calm) r.act = 'gone';
+        else r.flee();
+      }
       applyRaccoonsHidden();
       if (raccoonsHidden) dismissHint();
       else {
         showHint();
-        setTimeout(greet, 700);
+        setTimeout(greet, 2200);
       }
     });
     applyRaccoonsHidden();
@@ -1069,7 +1219,7 @@
   }
 
   function showHint() {
-    if (raccoonsHidden || friend || covered) return;
+    if (raccoonsHidden || friend || covered || perch) return;
     try {
       if (sessionStorage.getItem(HINT_KEY)) return;
       sessionStorage.setItem(HINT_KEY, '1');
@@ -1088,6 +1238,113 @@
     hintTimer = setTimeout(dismissHint, 14000);
   }
 
+  // night
+  const darken = (c, w, h) => {
+    if (!night.level) return;
+    c.save();
+    c.globalCompositeOperation = 'source-atop';
+    c.fillStyle = `rgba(28, 44, 74, ${0.37 * night.level})`;
+    c.fillRect(0, 0, w, h);
+    c.restore();
+  };
+
+  let fireflies = [];
+  const glow = document.createElement('canvas');
+  glow.width = glow.height = 64;
+  {
+    const g = glow.getContext('2d'), fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fade.addColorStop(0, 'rgba(255, 244, 170, 1)');
+    fade.addColorStop(0.12, 'rgba(255, 232, 120, 0.85)');
+    fade.addColorStop(0.3, 'rgba(240, 214, 90, 0.28)');
+    fade.addColorStop(1, 'rgba(230, 210, 90, 0)');
+    g.fillStyle = fade;
+    g.fillRect(0, 0, 64, 64);
+  }
+
+  function scatterFireflies(n = clamp(Math.round((W * H) / 17000), 26, 90)) {
+    fireflies = Array.from({ length: n }, () => {
+      let x, y, tries = 0;
+      do x = Math.random(), y = Math.random();
+      while (tries++ < 8 && x * W > cardBox.left && x * W < cardBox.right && y * H > cardBox.top && y * H < cardBox.bottom);
+      return { x, y, size: rand(16, 36), a: rand(0, 9), b: rand(0, 9), wide: rand(18, 46), pace: rand(0.16, 0.34), beat: rand(0.7, 1.3) };
+    });
+  }
+
+  function drawFireflies(c, list) {
+    if (!night.level) return;
+    const t = performance.now() / 1000;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (const f of list) {
+      const shine = (0.5 + 0.5 * Math.sin(t * f.beat + f.b)) ** 2;
+      if (shine < 0.02) continue;
+      const x = f.x * W + Math.sin(t * f.pace + f.a) * f.wide + Math.sin(t * f.pace * 2.3 + f.b) * 9;
+      const y = f.y * H + Math.cos(t * f.pace * 1.3 + f.b) * f.wide * 0.7;
+      c.globalAlpha = shine * night.level;
+      c.drawImage(glow, x - f.size / 2, y - f.size / 2, f.size, f.size);
+    }
+    c.restore();
+  }
+
+  document.addEventListener('nightfall', () => { if (heartSheet && !perch && allGone()) runScene(); });
+
+  // on small screens one raccoon lives on top of the card
+  let perch = null;
+  let pctx = null;
+
+  function fitPerch() {
+    W = cardEl.clientWidth;
+    H = 84;
+    perch.width = W * DPR;
+    perch.height = H * DPR;
+    pctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    cardBox = { left: W, right: W, top: H, bottom: H };
+    for (const r of raccoons) r.x = clamp(r.x, 44, W - 116);
+  }
+
+  function openPerch() {
+    perch = document.createElement('canvas');
+    perch.className = 'perch';
+    perch.setAttribute('role', 'button');
+    perch.setAttribute('aria-label', 'Give the raccoon a cookie');
+    pctx = perch.getContext('2d');
+    cardEl.append(perch);
+    fitPerch();
+    const r = new Raccoon({ x: rand(60, W - 130), y: H - 5, scale: 0.62, facing: 1 });
+    r.stays = true;
+    r.isFriend = !!friend;
+    r.rest = 5;
+    raccoons = [r];
+    scatterFireflies(9);
+    for (const f of fireflies) f.x = 0.14 + 0.72 * f.x, f.y = 0.15 + 0.6 * f.y, f.wide *= 0.6;
+    perch.addEventListener('click', () => {
+      if (r.act !== 'eat') r.startEating();
+    });
+    new IntersectionObserver(([e]) => {
+      perchSeen = e.isIntersecting;
+      runScene();
+    }).observe(perch);
+    if (!friend) setTimeout(() => { if (!friend && r.act !== 'eat') r.say('cookie?', 5); }, 1600);
+  }
+
+  let perchSeen = true;
+  function perchFrame(now) {
+    if (!perchSeen || covered) return;
+    frameId = requestAnimationFrame(perchFrame);
+    if (now - lastTime < MIN_FRAME_MS) return;
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    pctx.clearRect(0, 0, W, H);
+    for (const r of raccoons) {
+      r.update(dt);
+      r.draw(pctx);
+      darken(pctx, W, H);
+      drawFireflies(pctx, fireflies);
+      r.drawExtras(pctx);
+      r.drawBubble(pctx);
+    }
+  }
+
   // main loop
 
   let lastTime = performance.now();
@@ -1096,19 +1353,25 @@
   function runScene() {
     cancelAnimationFrame(frameId);
     if (covered) return;
-    if (raccoonsHidden) drawMeadow([]);
+    if (perch) frameId = requestAnimationFrame(perchFrame);
+    else if (allGone()) drawMeadow([]);
     else frameId = requestAnimationFrame(frame);
   }
 
+  const allGone = () => raccoonsHidden && raccoons.every((r) => r.act === 'gone');
+
   function drawMeadow(list) {
     ctx.clearRect(0, 0, W, H);
+    for (const r of list) if (r.behind) r.draw(ctx);
     if (sceneryBack && sceneryBack.width && sceneryBack.height) ctx.drawImage(sceneryBack, 0, 0, W, H);
     const things = [...sceneryFront, ...(raccoonsHidden ? [] : dropped), ...list].sort((a, b) => (a.by || a.y) - (b.by || b.y));
     for (const it of things) {
       if (it.art) drawScenery(ctx, it);
       else if (it.fall) drawDropped(ctx, it);
-      else it.draw(ctx);
+      else if (!it.behind) it.draw(ctx);
     }
+    darken(ctx, W, H);
+    drawFireflies(ctx, list.length ? fireflies : []);
     for (const r of list) r.drawExtras(ctx);
     for (const r of list) r.drawBubble(ctx);
   }
@@ -1128,7 +1391,7 @@
     let fedSomeone = false;
     for (const r of raccoons) {
       r.update(dt);
-      const touching = cookieInHand && hasMouse && r.hitTest(mouseX, mouseY);
+      const touching = !raccoonsHidden && !r.away && cookieInHand && hasMouse && r.hitTest(mouseX, mouseY);
       if (!touching) r.full = false;
       else if (!r.full && r.act !== 'eat') {
         r.startEating();
@@ -1144,15 +1407,28 @@
     tendCookies(dt);
     swayPlants(dt, now);
     mouseVX *= Math.exp(-dt * 9);
-    drawMeadow(raccoons);
+    drawMeadow(raccoons.filter((r) => r.act !== 'gone'));
+    if (allGone()) {
+      drawMeadow([]);
+      return;
+    }
     frameId = requestAnimationFrame(frame);
   }
 
   let relayoutTimer = null;
   window.addEventListener('resize', () => {
     if (!window.innerWidth || !window.innerHeight) return;
+    if (perch) {
+      fitPerch();
+      return;
+    }
     resize();
     for (const r of raccoons) {
+      if (raccoonsHidden) {
+        r.act = 'gone';
+        continue;
+      }
+      if (r.away) r.settle(0.3);
       const x = clamp(r.x, 60 * r.scale, W - 60 * r.scale), y = clamp(r.y, 84, H - 8);
       if (r.act !== 'eat' && (x !== r.x || y !== r.y)) r.settle(rand(0.2, 0.8));
       const was = r.x + r.y;
@@ -1167,14 +1443,14 @@
       relayoutTimer = null;
       layoutScenery();
       for (const r of raccoons) {
-        if (r.bumped && r.act !== 'eat' && tooCloseToOthers(r.x, r.y, 85, r)) r.place();
+        if (r.bumped && !r.away && r.act !== 'eat' && tooCloseToOthers(r.x, r.y, 85, r)) r.place();
         r.bumped = false;
       }
     }, 150);
   });
 
   function balanceSides() {
-    if (cardBox.top > -1e3) return;
+    if (cardBox.top > -1e3 || raccoonsHidden) return;
     const left = raccoons.filter((r) => r.x < cardBox.left);
     const right = raccoons.filter((r) => r.x > cardBox.right);
     const [full, empty, toLeft] = left.length > right.length ? [left, right, false] : [right, left, true];
@@ -1200,6 +1476,10 @@
   }
 
   function refreshForCard() {
+    if (perch) {
+      fitPerch();
+      return;
+    }
     const before = JSON.stringify(cardBox);
     updateCardRect();
     if (JSON.stringify(cardBox) === before) return;
@@ -1237,6 +1517,7 @@
     const nextCard = doc.querySelector('.card');
     if (!nextCard || !cardEl) throw new Error('no card in ' + url);
     cardEl.innerHTML = nextCard.innerHTML;
+    if (perch) cardEl.append(perch);
     if (started && !document.documentElement.classList.contains('no-meadow')) addRaccoonToggle();
     cardPage = pageOf(new URL(url, location.href));
     Object.assign(window.meadow, { title: doc.title, page: cardPage });
@@ -1325,7 +1606,7 @@
 
   function saveState() {
     saveFriend();
-    if (!heartSheet) return;
+    if (!heartSheet || perch) return;
     try {
       if (relayoutTimer) {
         sessionStorage.removeItem(STATE_KEY);
@@ -1368,6 +1649,12 @@
     resize();
     if (!roomForRaccoons()) {
       document.documentElement.classList.add('no-meadow');
+      loadImage('assets/hearts.png').then((img) => {
+        heartSheet = img;
+        openPerch();
+        runScene();
+        setTimeout(greet, 1500);
+      }, () => {});
       return;
     }
     addRaccoonToggle();
@@ -1386,6 +1673,8 @@
         }
         initRaccoons(sameSize && saved.raccoons);
         balanceSides();
+        if (raccoonsHidden) for (const r of raccoons) r.act = 'gone';
+        scatterFireflies();
         runScene();
         setTimeout(showHint, 1800);
         setTimeout(greet, 1500);

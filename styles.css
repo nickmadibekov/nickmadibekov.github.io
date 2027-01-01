@@ -47,6 +47,19 @@ body {
   display: none;
 }
 
+.no-meadow .wrap {
+  padding-top: 80px;
+}
+
+.perch {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  width: 100%;
+  height: 84px;
+  margin-bottom: -4px;
+}
+
 /* raccoons hidden */
 .raccoons-hidden, .raccoons-hidden body {
   cursor: auto;
@@ -693,4 +706,43 @@ a:hover {
   .courses .code {
     flex-basis: auto;
   }
+}
+
+/* lost page */
+.lost .card {
+  max-width: 480px;
+  padding: 36px 32px 44px;
+  text-align: center;
+}
+
+.lost .card p {
+  margin: 0 0 20px;
+}
+
+.lost .card p:last-child {
+  margin: 0;
+}
+
+#culprit {
+  display: block;
+  width: 230px;
+  height: 236px;
+  margin: 0 auto 14px;
+}
+
+.home {
+  display: inline-block;
+  padding: 5px 18px 6px;
+  border: 2px solid var(--outline);
+  border-radius: 999px;
+  background: #e3edcb;
+  color: var(--outline);
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.home:hover {
+  background: #eef3dc;
+  color: var(--outline);
 }
